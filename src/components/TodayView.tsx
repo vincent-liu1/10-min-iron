@@ -165,7 +165,7 @@ export function TodayView({
   return (
     <div
       className={`safe-x ${
-        showFloatingStartDock ? 'pb-44 md:pb-24' : 'pb-28 md:pb-24'
+        showFloatingStartDock ? 'pb-28 md:pb-10' : 'pb-10'
       }`}
     >
       {/* ==================== THURSDAY BIKE & CORE / REST ==================== */}
@@ -690,9 +690,9 @@ export function TodayView({
         </div>
       )}
 
-      {/* Folded iPhone Docked Action Bar (Clean Apple Translucent Bar) */}
+      {/* Folded iPhone Docked Action Bar (Clean Bottom Edge — No Tab Bar Underneath) */}
       {showFloatingStartDock && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.1rem+max(0.75rem,env(safe-area-inset-bottom)))] z-20 px-4 md:hidden">
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black via-black/85 to-transparent px-4 pt-5 safe-bottom md:hidden">
           <div className="pointer-events-auto mx-auto max-w-[500px]">
             {isCore ? (
               <button

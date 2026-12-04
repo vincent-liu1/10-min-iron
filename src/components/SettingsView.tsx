@@ -93,7 +93,7 @@ export function SettingsView({
   }
 
   return (
-    <div className="safe-x pb-28 pt-3 md:pb-24">
+    <div className="safe-x pb-10 pt-3">
       <div className="duo-book-grid">
         {/* LEFT PANE */}
         <div className="space-y-4">

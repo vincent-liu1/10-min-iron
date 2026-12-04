@@ -90,7 +90,7 @@ export function HistoryView({
   const { currentWeek, weeklyStreak, totalWeeksWon, totalBonusSessions } = streakStats
 
   return (
-    <div className="safe-x pb-28 pt-3 md:pb-24">
+    <div className="safe-x pb-10 pt-3">
       <div className="duo-book-grid">
         {/* LEFT PANE: Summary KPIs + Consistency Calendar */}
         <div className="space-y-4">

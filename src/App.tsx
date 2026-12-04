@@ -1,8 +1,7 @@
-import { CalendarCheck2, Dumbbell, Settings } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { BikeTimerModal } from './components/BikeTimerModal'
 import { DayPills } from './components/DayPills'
-import { Header } from './components/Header'
+import { Header, type NavTab } from './components/Header'
 import { HistoryView } from './components/HistoryView'
 import { InstallAppCard } from './components/InstallAppCard'
 import { LiveTimerModal } from './components/LiveTimerModal'
@@ -25,8 +24,6 @@ import {
   calculateStreakStats,
   type ExerciseProgressInsight,
 } from './utils/overload'
-
-type ActiveTab = 'today' | 'history' | 'settings'
 
 interface ActiveStrengthLaunch {
   dayOfWeek: DayOfWeek
@@ -85,7 +82,7 @@ export default function App() {
     }
   })
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>('today')
+  const [activeTab, setActiveTab] = useState<NavTab>('today')
   const [selectedDay, setSelectedDay] = useState<DayOfWeek>(todayDay)
   const [muted, setMuted] = useState<boolean>(state.settings.defaultMuted)
 
@@ -192,8 +189,10 @@ export default function App() {
 
   return (
     <div className="min-h-dvh bg-black text-white">
-      {/* Sticky Header */}
+      {/* Sticky Header with Collapsible Apple Nav Menu */}
       <Header
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
         streakStats={streakStats}
         muted={muted}
         onToggleMute={() => setMuted((m) => !m)}
@@ -307,34 +306,6 @@ export default function App() {
           />
         )}
       </main>
-
-      {/* Native iOS Translucent Bottom Tab Bar */}
-      <nav className="ios-glass fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.08] safe-bottom">
-        <div className="duo-shell safe-x grid grid-cols-3 pt-1.5">
-          {(
-            [
-              { id: 'today', label: 'Today', icon: Dumbbell },
-              { id: 'history', label: 'History', icon: CalendarCheck2 },
-              { id: 'settings', label: 'Settings', icon: Settings },
-            ] as const
-          ).map(({ id, label, icon: Icon }) => {
-            const active = activeTab === id
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setActiveTab(id)}
-                className={`flex min-h-12 flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-medium transition active:opacity-60 ${
-                  active ? 'text-[#FF9F0A]' : 'text-[#8E8E93]'
-                }`}
-              >
-                <Icon className="h-[22px] w-[22px] stroke-[1.9]" />
-                <span>{label}</span>
-              </button>
-            )
-          })}
-        </div>
-      </nav>
 
       {/* Exercise Swap Modal */}
       {swapSlot && (
