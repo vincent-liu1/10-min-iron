@@ -332,6 +332,16 @@ export function useAppState() {
     }))
   }, [])
 
+  const setAutoRestOnLog = useCallback((autoRestOnLog: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        autoRestOnLog,
+      },
+    }))
+  }, [])
+
   const setDefaultAbsFinisher = useCallback((finisher: AbsFinisherId) => {
     setState((prev) => ({
       ...prev,
@@ -390,6 +400,7 @@ export function useAppState() {
     setParentTarget,
     setDefaultMuted,
     setRestTimerSeconds,
+    setAutoRestOnLog,
     setDefaultAbsFinisher,
     logRestDay,
     importState,

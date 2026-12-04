@@ -18,6 +18,7 @@ import { formatDialWeight, isBowflexEquipment } from '../data/bowflex'
 import { formatDuration } from '../data/schedule'
 import { useWakeLock } from '../hooks/useWakeLock'
 import type {
+  ActiveWorkoutCheckpoint,
   DayKind,
   DayOfWeek,
   ExerciseDefinition,
@@ -33,6 +34,7 @@ import {
   playTransitionChime,
   unlockAudio,
 } from '../utils/audio'
+import { clearActiveCheckpoint, saveActiveCheckpoint } from '../utils/storage'
 
 interface LiveTimerModalProps {
   dayOfWeek: DayOfWeek
@@ -43,10 +45,15 @@ interface LiveTimerModalProps {
   exerciseB: ExerciseDefinition
   weightA?: number
   weightB?: number
+  lastSummaryA?: ExerciseSessionSummary | null
+  lastSummaryB?: ExerciseSessionSummary | null
   format: StrengthFormat
   durationMinutes: 5 | 10
   includeRampUp: boolean
   restTimerSeconds: number
+  autoRestOnLog: boolean
+  onToggleAutoRest: () => void
+  initialCheckpoint?: ActiveWorkoutCheckpoint | null
   muted: boolean
   onToggleMute: () => void
   onComplete: (session: WorkoutSession) => void
@@ -69,6 +76,19 @@ function getQuickPicks(ex: ExerciseDefinition): number[] {
   return [6, 8, 10, 12]
 }
 
+function getSmartInitialReps(
+  ex: ExerciseDefinition,
+  lastSummary?: ExerciseSessionSummary | null,
+): number {
+  if (lastSummary && lastSummary.sets.length > 0) {
+    const avg = Math.round(
+      lastSummary.sets.reduce((a, b) => a + b, 0) / lastSummary.sets.length,
+    )
+    if (avg > 0) return avg
+  }
+  return ex.defaultRepsPerSet
+}
+
 export function LiveTimerModal({
   dayOfWeek,
   dayTitle,
@@ -78,10 +98,15 @@ export function LiveTimerModal({
   exerciseB,
   weightA,
   weightB,
+  lastSummaryA,
+  lastSummaryB,
   format,
   durationMinutes,
   includeRampUp,
   restTimerSeconds,
+  autoRestOnLog,
+  onToggleAutoRest,
+  initialCheckpoint,
   muted,
   onToggleMute,
   onComplete,
@@ -90,20 +115,31 @@ export function LiveTimerModal({
   const rampUpTotal = includeRampUp ? 120 : 0
   const workTotal = includeRampUp ? (durationMinutes - 2) * 60 : durationMinutes * 60
 
-  const [phase, setPhase] = useState<Phase>(includeRampUp ? 'ramp-up' : 'work')
-  const [phaseRemainingMs, setPhaseRemainingMs] = useState<number>(
-    (includeRampUp ? rampUpTotal : workTotal) * 1000,
+  const [phase, setPhase] = useState<Phase>(
+    initialCheckpoint ? initialCheckpoint.phase : includeRampUp ? 'ramp-up' : 'work',
   )
-  const [isRunning, setIsRunning] = useState<boolean>(true)
-  const [totalElapsedSec, setTotalElapsedSec] = useState<number>(0)
+  const [phaseRemainingMs, setPhaseRemainingMs] = useState<number>(
+    initialCheckpoint
+      ? initialCheckpoint.phaseRemainingMs
+      : (includeRampUp ? rampUpTotal : workTotal) * 1000,
+  )
+  // Start paused when resuming from an interruption so user can get into position
+  const [isRunning, setIsRunning] = useState<boolean>(!initialCheckpoint)
+  const [totalElapsedSec, setTotalElapsedSec] = useState<number>(
+    initialCheckpoint ? initialCheckpoint.totalElapsedSec : 0,
+  )
 
   const [restRemainingMs, setRestRemainingMs] = useState<number>(0)
-  const [manualSlot, setManualSlot] = useState<'A' | 'B'>('A')
+  const [manualSlot, setManualSlot] = useState<'A' | 'B'>(
+    initialCheckpoint ? initialCheckpoint.manualSlot : 'A',
+  )
 
-  const [loggedEntries, setLoggedEntries] = useState<LoggedEntry[]>([])
+  const [loggedEntries, setLoggedEntries] = useState<LoggedEntry[]>(
+    initialCheckpoint ? initialCheckpoint.loggedEntries : [],
+  )
   const [repInputBySlot, setRepInputBySlot] = useState<{ A: number; B: number }>({
-    A: exerciseA.defaultRepsPerSet,
-    B: exerciseB.defaultRepsPerSet,
+    A: getSmartInitialReps(exerciseA, lastSummaryA),
+    B: getSmartInitialReps(exerciseB, lastSummaryB),
   })
   const [confirmExit, setConfirmExit] = useState(false)
 
@@ -113,6 +149,40 @@ export function LiveTimerModal({
   const lastRestCueRef = useRef<string>('')
   const mutedRef = useRef<boolean>(muted)
   const completedOnceRef = useRef<boolean>(false)
+
+  // Continuously persist active workout checkpoint for mid-workout interruption recovery
+  const roundedRemainingSec = Math.ceil(phaseRemainingMs / 1000)
+  useEffect(() => {
+    if (phase === 'finished') return
+    saveActiveCheckpoint({
+      dayOfWeek,
+      dateKey,
+      format,
+      durationMinutes,
+      includeRampUp,
+      phase,
+      phaseRemainingMs,
+      totalElapsedSec,
+      manualSlot,
+      loggedEntries,
+      weightA,
+      weightB,
+      savedAt: Date.now(),
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    dayOfWeek,
+    dateKey,
+    format,
+    durationMinutes,
+    includeRampUp,
+    phase,
+    roundedRemainingSec,
+    manualSlot,
+    loggedEntries,
+    weightA,
+    weightB,
+  ])
 
   useEffect(() => {
     mutedRef.current = muted
@@ -258,6 +328,7 @@ export function LiveTimerModal({
   useEffect(() => {
     if (phase === 'finished' && !completedOnceRef.current) {
       completedOnceRef.current = true
+      clearActiveCheckpoint()
       onComplete(buildSession())
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -318,6 +389,10 @@ export function LiveTimerModal({
     ])
     if (format === 'density' && phase === 'work') {
       setManualSlot((s) => (s === 'A' ? 'B' : 'A'))
+      if (autoRestOnLog) {
+        lastRestCueRef.current = ''
+        setRestRemainingMs(restTimerSeconds * 1000)
+      }
     }
   }
 
@@ -334,8 +409,20 @@ export function LiveTimerModal({
     unlockAudio()
     playCompletionFanfare(muted)
     setIsRunning(false)
+    clearActiveCheckpoint()
     onComplete(buildSession())
   }
+
+  const handleDiscard = () => {
+    clearActiveCheckpoint()
+    onCancel()
+  }
+
+  const activeLastSummary = activeSlot === 'A' ? lastSummaryA : lastSummaryB
+  const activeLastBest =
+    activeLastSummary && activeLastSummary.sets.length > 0
+      ? Math.max(...activeLastSummary.sets)
+      : null
 
   const isCore = dayKind === 'core'
   const progressPct =
@@ -564,7 +651,7 @@ export function LiveTimerModal({
               </div>
             </div>
 
-            {/* Density One-Tap Rest Timer */}
+            {/* Density One-Tap Rest Timer + Auto-Rest Toggle */}
             {phase === 'work' && format === 'density' && (
               <div className="ios-card p-3">
                 {restSecondsLeft > 0 ? (
@@ -598,14 +685,28 @@ export function LiveTimerModal({
                     </div>
                   </div>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={handleStartRest}
-                    className="flex h-11 w-full items-center justify-center gap-2 rounded-[12px] bg-[#30D158]/15 text-[14px] font-semibold text-[#30D158] transition active:bg-[#30D158]/25"
-                  >
-                    <Timer className="h-4 w-4" />
-                    <span>Start {restTimerSeconds}s Rest</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleStartRest}
+                      className="flex h-11 flex-1 items-center justify-center gap-2 rounded-[12px] bg-[#30D158]/15 text-[14px] font-semibold text-[#30D158] transition active:bg-[#30D158]/25"
+                    >
+                      <Timer className="h-4 w-4" />
+                      <span>Start {restTimerSeconds}s Rest</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onToggleAutoRest}
+                      title="Automatically start rest timer when tapping Log Set"
+                      className={`flex h-11 shrink-0 items-center rounded-[12px] px-3 text-[12px] font-semibold transition ${
+                        autoRestOnLog
+                          ? 'bg-[#30D158]/18 text-[#30D158]'
+                          : 'bg-[#2C2C2E] text-[#8E8E93]'
+                      }`}
+                    >
+                      Auto {autoRestOnLog ? 'On' : 'Off'}
+                    </button>
+                  </div>
                 )}
               </div>
             )}
@@ -613,16 +714,23 @@ export function LiveTimerModal({
             {/* Quick-Tap Live Set Logger */}
             {phase === 'work' && (
               <div className="ios-card p-3.5">
-                <div className="flex items-center justify-between text-[12px]">
-                  <span className="font-semibold text-white">
+                <div className="flex items-center justify-between gap-2 text-[12px]">
+                  <span className="truncate font-semibold text-white">
                     Log Set · {activeExercise.shortName}
                   </span>
-                  <span className="text-[#8E8E93]">
-                    {activeExercise.trackingUnit === 'seconds'
-                      ? 'Seconds'
-                      : activeExercise.perLegSet
-                        ? 'Reps / Leg'
-                        : 'Reps'}
+                  <span className="shrink-0 font-medium text-[#8E8E93]">
+                    {activeLastBest !== null ? (
+                      <span className="text-[#FF9F0A]">
+                        Last: {activeLastBest}
+                        {activeExercise.trackingUnit === 'seconds' ? 's' : ''}
+                      </span>
+                    ) : activeExercise.trackingUnit === 'seconds' ? (
+                      'Seconds'
+                    ) : activeExercise.perLegSet ? (
+                      'Reps / Leg'
+                    ) : (
+                      'Reps'
+                    )}
                   </span>
                 </div>
 
@@ -799,7 +907,7 @@ export function LiveTimerModal({
               </button>
               <button
                 type="button"
-                onClick={onCancel}
+                onClick={handleDiscard}
                 className="flex h-12 items-center justify-center rounded-[14px] bg-[#FF453A]/15 text-[15px] font-semibold text-[#FF453A]"
               >
                 Discard Workout

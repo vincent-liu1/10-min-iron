@@ -1,8 +1,15 @@
 import { DEFAULT_PARENT_TARGETS, EXERCISES } from '../data/exercises'
 import { DEFAULT_DAY_KINDS } from '../data/schedule'
-import type { AppDataState, AppSettings, DayOfWeek } from '../types'
+import type {
+  ActiveWorkoutCheckpoint,
+  AppDataState,
+  AppSettings,
+  DayOfWeek,
+} from '../types'
 
 const STORAGE_KEY = 'ten-min-iron:v1'
+const CHECKPOINT_KEY = 'ten-min-iron:active-workout:v1'
+const CHECKPOINT_MAX_AGE_MS = 12 * 60 * 60 * 1000 // 12 hours
 const CURRENT_VERSION = 1
 
 export function createDefaultSettings(): AppSettings {
@@ -22,6 +29,7 @@ export function createDefaultSettings(): AppSettings {
     parentTargets: { ...DEFAULT_PARENT_TARGETS },
     defaultMuted: false,
     restTimerSeconds: 25,
+    autoRestOnLog: true,
     defaultAbsFinisher: 'dead-bugs',
   }
 }
@@ -70,6 +78,10 @@ function mergeSettings(raw: Partial<AppSettings> | undefined): AppSettings {
       raw.restTimerSeconds <= 90
         ? raw.restTimerSeconds
         : defaults.restTimerSeconds,
+    autoRestOnLog:
+      typeof raw.autoRestOnLog === 'boolean'
+        ? raw.autoRestOnLog
+        : defaults.autoRestOnLog,
     defaultAbsFinisher:
       raw.defaultAbsFinisher === 'dead-bugs' ||
       raw.defaultAbsFinisher === 'hollow-body-hold' ||
@@ -109,10 +121,50 @@ export function saveAppState(state: AppDataState): void {
 export function clearAppState(): AppDataState {
   try {
     window.localStorage.removeItem(STORAGE_KEY)
+    window.localStorage.removeItem(CHECKPOINT_KEY)
   } catch {
     // Ignore storage error
   }
   return createInitialState()
+}
+
+export function loadActiveCheckpoint(): ActiveWorkoutCheckpoint | null {
+  try {
+    const raw = window.localStorage.getItem(CHECKPOINT_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<ActiveWorkoutCheckpoint>
+    if (
+      typeof parsed.dayOfWeek !== 'number' ||
+      typeof parsed.dateKey !== 'string' ||
+      typeof parsed.phaseRemainingMs !== 'number' ||
+      typeof parsed.savedAt !== 'number'
+    ) {
+      return null
+    }
+    if (Date.now() - parsed.savedAt > CHECKPOINT_MAX_AGE_MS) {
+      window.localStorage.removeItem(CHECKPOINT_KEY)
+      return null
+    }
+    return parsed as ActiveWorkoutCheckpoint
+  } catch {
+    return null
+  }
+}
+
+export function saveActiveCheckpoint(checkpoint: ActiveWorkoutCheckpoint): void {
+  try {
+    window.localStorage.setItem(CHECKPOINT_KEY, JSON.stringify(checkpoint))
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearActiveCheckpoint(): void {
+  try {
+    window.localStorage.removeItem(CHECKPOINT_KEY)
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export function exportBackupJson(state: AppDataState): string {

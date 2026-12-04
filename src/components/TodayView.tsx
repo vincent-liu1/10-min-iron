@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   Bike,
   CheckCircle2,
+  ClipboardCheck,
   Moon,
   Play,
   SlidersHorizontal,
@@ -52,6 +53,7 @@ interface TodayViewProps {
     includeRampUp: boolean
     format: StrengthFormat
   }) => void
+  onOpenQuickLog: () => void
   onAdjustParentCount: (exerciseId: string, delta: number) => void
   onClearParentDraft: () => void
   onSaveParentSession: () => void
@@ -77,6 +79,7 @@ export function TodayView({
   onQuickSwapExercise,
   onDismissLevelUp,
   onStartStrengthTimer,
+  onOpenQuickLog,
   onAdjustParentCount,
   onClearParentDraft,
   onSaveParentSession,
@@ -459,6 +462,15 @@ export function TodayView({
                   </div>
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={onOpenQuickLog}
+                className="mt-3 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-[12px] bg-[#2C2C2E]/80 text-[13px] font-semibold text-[#0A84FF] transition active:bg-[#2C2C2E]"
+              >
+                <ClipboardCheck className="h-4 w-4" />
+                <span>Quick Log Without Timer</span>
+              </button>
             </div>
 
             {/* Unfolded Inline Start Button */}
@@ -668,6 +680,15 @@ export function TodayView({
                     Density ({state.settings.restTimerSeconds}s Rest)
                   </button>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={onOpenQuickLog}
+                  className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-[12px] bg-[#2C2C2E]/80 text-[13px] font-semibold text-[#0A84FF] transition active:bg-[#2C2C2E]"
+                >
+                  <ClipboardCheck className="h-4 w-4" />
+                  <span>Quick Log Without Timer</span>
+                </button>
 
                 <button
                   type="button"

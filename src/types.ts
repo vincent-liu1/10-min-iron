@@ -82,6 +82,8 @@ export interface ExerciseSessionSummary {
 
 export type SessionKind = 'core' | 'bonus-strength' | 'bonus-parent' | 'bonus-bike' | 'rest'
 
+export type SessionFeel = 'easy' | 'solid' | 'hard'
+
 export interface WorkoutSession {
   id: string
   dateKey: string // YYYY-MM-DD in local time
@@ -95,7 +97,24 @@ export interface WorkoutSession {
   bikeMode?: BikeMode
   absFinisherId?: AbsFinisherId
   absFinisherSeconds?: number
+  feel?: SessionFeel
   notes?: string
+}
+
+export interface ActiveWorkoutCheckpoint {
+  dayOfWeek: DayOfWeek
+  dateKey: string
+  format: StrengthFormat
+  durationMinutes: 5 | 10
+  includeRampUp: boolean
+  phase: 'ramp-up' | 'work'
+  phaseRemainingMs: number
+  totalElapsedSec: number
+  manualSlot: 'A' | 'B'
+  loggedEntries: { id: string; slot: 'A' | 'B'; value: number }[]
+  weightA?: number
+  weightB?: number
+  savedAt: number
 }
 
 export interface LevelUpSuggestion {
@@ -132,6 +151,8 @@ export interface AppSettings {
   defaultMuted: boolean
   /** Default density rest timer in seconds (default 25s) */
   restTimerSeconds: number
+  /** Automatically start rest timer upon logging a set in Density mode */
+  autoRestOnLog: boolean
   /** Preferred Thursday abs finisher */
   defaultAbsFinisher: AbsFinisherId
 }

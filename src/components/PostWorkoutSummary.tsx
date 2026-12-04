@@ -10,8 +10,14 @@ import {
 import { formatDialWeight, isBowflexEquipment } from '../data/bowflex'
 import { getExercise } from '../data/exercises'
 import { formatDuration } from '../data/schedule'
-import type { WorkoutSession } from '../types'
+import type { SessionFeel, WorkoutSession } from '../types'
 import type { ExerciseProgressInsight, StreakStats } from '../utils/overload'
+
+const FEEL_OPTIONS: readonly { id: SessionFeel; label: string }[] = [
+  { id: 'easy', label: 'Easy' },
+  { id: 'solid', label: 'Solid' },
+  { id: 'hard', label: 'Grinder' },
+]
 
 interface PostWorkoutSummaryProps {
   session: WorkoutSession
@@ -265,6 +271,53 @@ export function PostWorkoutSummary({
                   </div>
                 )
               })}
+            </div>
+          )}
+
+          {/* Effort Feel & Optional 1-Line Session Note */}
+          {session.sessionKind !== 'rest' && (
+            <div className="ios-card space-y-3 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-medium text-[#8E8E93]">
+                  How did it feel?
+                </span>
+                <div className="flex gap-1 rounded-[10px] bg-[#2C2C2E] p-0.5">
+                  {FEEL_OPTIONS.map((opt) => {
+                    const active = session.feel === opt.id
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          onUpdateSession({
+                            ...session,
+                            feel: active ? undefined : opt.id,
+                          })
+                        }
+                        className={`rounded-[8px] px-3 py-1 text-[12px] font-semibold transition ${
+                          active ? 'bg-[#48484A] text-white' : 'text-[#8E8E93]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <input
+                type="text"
+                value={session.notes ?? ''}
+                onChange={(e) =>
+                  onUpdateSession({
+                    ...session,
+                    notes: e.target.value || undefined,
+                  })
+                }
+                maxLength={140}
+                placeholder="Add a quick note (e.g. bench notch 3, shoulder felt great)"
+                className="w-full rounded-[12px] bg-[#2C2C2E] px-3 py-2.5 text-[13px] text-white placeholder-[#8E8E93] outline-none focus:ring-1 focus:ring-[#FF9F0A]"
+              />
             </div>
           )}
         </div>

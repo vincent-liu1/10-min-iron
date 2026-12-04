@@ -25,6 +25,7 @@ interface SettingsViewProps {
   onSetParentTarget: (exerciseId: string, target: number) => void
   onSetDefaultMuted: (muted: boolean) => void
   onSetRestTimerSeconds: (seconds: number) => void
+  onSetAutoRestOnLog: (enabled: boolean) => void
   onImportState: (next: AppDataState) => void
   onResetAllData: () => void
 }
@@ -39,6 +40,7 @@ export function SettingsView({
   onSetParentTarget,
   onSetDefaultMuted,
   onSetRestTimerSeconds,
+  onSetAutoRestOnLog,
   onImportState,
   onResetAllData,
 }: SettingsViewProps) {
@@ -170,6 +172,33 @@ export function SettingsView({
                     <Plus className="h-4 w-4" />
                   </button>
                 </div>
+              </div>
+
+              {/* Auto-Rest on Log Toggle */}
+              <div className="flex items-center justify-between gap-3 py-3">
+                <div>
+                  <div className="text-[14px] font-medium text-white">
+                    Auto-Rest in Density Mode
+                  </div>
+                  <div className="text-[12px] text-[#8E8E93]">
+                    Starts {state.settings.restTimerSeconds}s rest automatically on Log Set
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={state.settings.autoRestOnLog}
+                  onClick={() => onSetAutoRestOnLog(!state.settings.autoRestOnLog)}
+                  className={`relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors ${
+                    state.settings.autoRestOnLog ? 'bg-[#30D158]' : 'bg-[#39393D]'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-[2px] left-[2px] h-[27px] w-[27px] rounded-full bg-white shadow transition-transform ${
+                      state.settings.autoRestOnLog ? 'translate-x-[20px]' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
               </div>
 
               {/* Test Sound */}

@@ -1,3 +1,4 @@
+import { Play, RotateCcw } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { BikeTimerModal } from './components/BikeTimerModal'
 import { DayPills } from './components/DayPills'
@@ -6,30 +7,42 @@ import { HistoryView } from './components/HistoryView'
 import { InstallAppCard } from './components/InstallAppCard'
 import { LiveTimerModal } from './components/LiveTimerModal'
 import { PostWorkoutSummary } from './components/PostWorkoutSummary'
+import { QuickLogModal } from './components/QuickLogModal'
 import { SettingsView } from './components/SettingsView'
 import { SwapModal } from './components/SwapModal'
 import { TodayView } from './components/TodayView'
 import { getExercise } from './data/exercises'
-import { getTodayDayOfWeek, parseDateKey, toDateKey } from './data/schedule'
+import {
+  DEFAULT_SCHEDULE,
+  formatDuration,
+  getTodayDayOfWeek,
+  parseDateKey,
+  toDateKey,
+} from './data/schedule'
 import { useAppState } from './hooks/useAppState'
 import { usePWAInstall } from './hooks/usePWAInstall'
 import type {
   AbsFinisherId,
+  ActiveWorkoutCheckpoint,
   BikeMode,
   DayOfWeek,
   StrengthFormat,
   WorkoutSession,
 } from './types'
+import { unlockAudio } from './utils/audio'
 import {
   calculateStreakStats,
+  getLastExerciseSummary,
   type ExerciseProgressInsight,
 } from './utils/overload'
+import { clearActiveCheckpoint, loadActiveCheckpoint } from './utils/storage'
 
 interface ActiveStrengthLaunch {
   dayOfWeek: DayOfWeek
   durationMinutes: 5 | 10
   includeRampUp: boolean
   format: StrengthFormat
+  checkpoint?: ActiveWorkoutCheckpoint | null
 }
 
 interface ActiveBikeLaunch {
@@ -37,6 +50,27 @@ interface ActiveBikeLaunch {
   mode: BikeMode
   standaloneAbsOnly?: boolean
   absFinisher: AbsFinisherId
+}
+
+function createParentSession(
+  dayOfWeek: DayOfWeek,
+  dayTitle: string,
+  dayKind: 'core' | 'optional',
+  dateKey: string,
+  exercises: WorkoutSession['exercises'],
+): WorkoutSession {
+  const now = Date.now()
+  return {
+    id: `parent-${now}`,
+    dateKey,
+    completedAt: now,
+    scheduledDay: dayOfWeek,
+    sessionKind: dayKind === 'core' ? 'core' : 'bonus-parent',
+    title: `${dayTitle} (Parent Mode)`,
+    format: 'parent',
+    durationSeconds: 0,
+    exercises,
+  }
 }
 
 export default function App() {
@@ -59,6 +93,7 @@ export default function App() {
     setParentTarget,
     setDefaultMuted,
     setRestTimerSeconds,
+    setAutoRestOnLog,
     setDefaultAbsFinisher,
     logRestDay,
     importState,
@@ -81,6 +116,9 @@ export default function App() {
       return false
     }
   })
+
+  const [savedCheckpoint, setSavedCheckpoint] =
+    useState<ActiveWorkoutCheckpoint | null>(() => loadActiveCheckpoint())
 
   const [activeTab, setActiveTab] = useState<NavTab>('today')
   const [selectedDay, setSelectedDay] = useState<DayOfWeek>(todayDay)
@@ -106,6 +144,7 @@ export default function App() {
   }, [])
 
   const [swapSlot, setSwapSlot] = useState<'A' | 'B' | null>(null)
+  const [quickLogOpen, setQuickLogOpen] = useState<boolean>(false)
   const [activeStrength, setActiveStrength] = useState<ActiveStrengthLaunch | null>(null)
   const [activeBike, setActiveBike] = useState<ActiveBikeLaunch | null>(null)
   const [completedSummary, setCompletedSummary] = useState<{
@@ -132,14 +171,35 @@ export default function App() {
 
   const handleSessionCompleted = (session: WorkoutSession) => {
     const insights = recordSession(session)
+    clearActiveCheckpoint()
+    setSavedCheckpoint(null)
     setActiveStrength(null)
     setActiveBike(null)
+    setQuickLogOpen(false)
     setCompletedSummary({ session, insights })
   }
 
   const handleUpdateCompletedSummarySession = (updated: WorkoutSession) => {
     const refreshedInsights = updateSession(updated)
     setCompletedSummary({ session: updated, insights: refreshedInsights })
+  }
+
+  const handleResumeCheckpoint = () => {
+    if (!savedCheckpoint) return
+    unlockAudio()
+    setSelectedDay(savedCheckpoint.dayOfWeek)
+    setActiveStrength({
+      dayOfWeek: savedCheckpoint.dayOfWeek,
+      durationMinutes: savedCheckpoint.durationMinutes,
+      includeRampUp: savedCheckpoint.includeRampUp,
+      format: savedCheckpoint.format,
+      checkpoint: savedCheckpoint,
+    })
+  }
+
+  const handleDiscardCheckpoint = () => {
+    clearActiveCheckpoint()
+    setSavedCheckpoint(null)
   }
 
   const handleSaveParentSession = () => {
@@ -161,17 +221,13 @@ export default function App() {
 
     if (exercises.length === 0) return
 
-    const session: WorkoutSession = {
-      id: `parent-${Date.now()}`,
-      dateKey: todayKey,
-      completedAt: Date.now(),
-      scheduledDay: selectedDay,
-      sessionKind: dayConfig.kind === 'core' ? 'core' : 'bonus-parent',
-      title: `${dayConfig.title} (Parent Mode)`,
-      format: 'parent',
-      durationSeconds: 0,
+    const session = createParentSession(
+      selectedDay,
+      dayConfig.title,
+      dayConfig.kind,
+      todayKey,
       exercises,
-    }
+    )
 
     const insights = recordSession(session)
     clearParentModeDraft(todayKey, selectedDay)
@@ -186,6 +242,18 @@ export default function App() {
   const activeStrengthConfig = activeStrength
     ? getDayConfig(activeStrength.dayOfWeek)
     : null
+
+  const activeStrengthLastA = activeStrengthConfig
+    ? getLastExerciseSummary(activeStrengthConfig.exerciseAId, state.sessions)?.summary ??
+      null
+    : null
+  const activeStrengthLastB = activeStrengthConfig
+    ? getLastExerciseSummary(activeStrengthConfig.exerciseBId, state.sessions)?.summary ??
+      null
+    : null
+
+  const quickLogLastA = getLastExerciseSummary(dayConfig.exerciseAId, state.sessions)?.summary ?? null
+  const quickLogLastB = getLastExerciseSummary(dayConfig.exerciseBId, state.sessions)?.summary ?? null
 
   return (
     <div className="min-h-dvh bg-black text-white">
@@ -209,10 +277,51 @@ export default function App() {
       <main className="duo-shell">
         {activeTab === 'today' && (
           <>
+            {/* Mid-Workout Interruption Recovery Banner */}
+            {savedCheckpoint && !activeStrength && (
+              <div className="safe-x pt-3">
+                <div className="ios-card flex items-center justify-between gap-3 border-[#FF9F0A]/35 p-3.5">
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-semibold text-[#FF9F0A]">
+                      Interrupted Workout Saved
+                    </div>
+                    <div className="truncate text-[14px] font-semibold text-white">
+                      {DEFAULT_SCHEDULE[savedCheckpoint.dayOfWeek].label} ·{' '}
+                      {DEFAULT_SCHEDULE[savedCheckpoint.dayOfWeek].title}
+                    </div>
+                    <div className="text-[12px] text-[#8E8E93] tabular-nums">
+                      {formatDuration(Math.ceil(savedCheckpoint.phaseRemainingMs / 1000))} left
+                      {' · '}
+                      {savedCheckpoint.loggedEntries.length}{' '}
+                      {savedCheckpoint.loggedEntries.length === 1 ? 'set' : 'sets'} logged
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleDiscardCheckpoint}
+                      aria-label="Discard saved workout"
+                      className="flex h-10 w-10 items-center justify-center rounded-full bg-[#2C2C2E] text-[#8E8E93] active:bg-[#3A3A3C]"
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleResumeCheckpoint}
+                      className="flex h-10 items-center gap-1.5 rounded-full bg-[#FF9F0A] px-4 text-[13px] font-semibold text-black active:opacity-75"
+                    >
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                      <span>Resume</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {!dismissedInstallBanner &&
               !pwa.isStandalone &&
               (pwa.canPromptInstall || pwa.isIOS) && (
-                <div className="safe-x pt-2.5">
+                <div className="safe-x pt-3">
                   <InstallAppCard
                     pwa={pwa}
                     compact
@@ -227,6 +336,7 @@ export default function App() {
                   />
                 </div>
               )}
+
             <DayPills
               selectedDay={selectedDay}
               todayDay={todayDay}
@@ -251,12 +361,15 @@ export default function App() {
                 swapDayExercise(selectedDay, slot, exId)
               }
               onDismissLevelUp={dismissLevelUpSuggestion}
-              onStartStrengthTimer={(opts) =>
+              onStartStrengthTimer={(opts) => {
+                clearActiveCheckpoint()
+                setSavedCheckpoint(null)
                 setActiveStrength({
                   dayOfWeek: selectedDay,
                   ...opts,
                 })
-              }
+              }}
+              onOpenQuickLog={() => setQuickLogOpen(true)}
               onAdjustParentCount={(exerciseId, delta) =>
                 adjustParentModeCount(todayKey, selectedDay, exerciseId, delta)
               }
@@ -301,8 +414,12 @@ export default function App() {
             onSetParentTarget={setParentTarget}
             onSetDefaultMuted={handleToggleDefaultMuted}
             onSetRestTimerSeconds={setRestTimerSeconds}
+            onSetAutoRestOnLog={setAutoRestOnLog}
             onImportState={importState}
-            onResetAllData={resetAllData}
+            onResetAllData={() => {
+              resetAllData()
+              setSavedCheckpoint(null)
+            }}
           />
         )}
       </main>
@@ -329,25 +446,58 @@ export default function App() {
         />
       )}
 
+      {/* Quick Log Without Timer Modal */}
+      {quickLogOpen && (
+        <QuickLogModal
+          dayOfWeek={selectedDay}
+          dayTitle={`${dayConfig.label} — ${dayConfig.title}`}
+          dayKind={dayConfig.kind}
+          todayKey={todayKey}
+          format={dayConfig.defaultFormat}
+          exerciseA={getExercise(dayConfig.exerciseAId)}
+          exerciseB={getExercise(dayConfig.exerciseBId)}
+          initialWeightA={getExerciseWeight(dayConfig.exerciseAId)}
+          initialWeightB={getExerciseWeight(dayConfig.exerciseBId)}
+          lastSummaryA={quickLogLastA}
+          lastSummaryB={quickLogLastB}
+          onSave={handleSessionCompleted}
+          onClose={() => setQuickLogOpen(false)}
+        />
+      )}
+
       {/* Full-Screen Strength / Calisthenics Live Timer */}
       {activeStrength && activeStrengthConfig && (
         <LiveTimerModal
           dayOfWeek={activeStrength.dayOfWeek}
           dayTitle={`${activeStrengthConfig.label} — ${activeStrengthConfig.title}`}
           dayKind={activeStrengthConfig.kind}
-          dateKey={todayKey}
+          dateKey={activeStrength.checkpoint?.dateKey ?? todayKey}
           exerciseA={getExercise(activeStrengthConfig.exerciseAId)}
           exerciseB={getExercise(activeStrengthConfig.exerciseBId)}
-          weightA={getExerciseWeight(activeStrengthConfig.exerciseAId)}
-          weightB={getExerciseWeight(activeStrengthConfig.exerciseBId)}
+          weightA={
+            activeStrength.checkpoint?.weightA ??
+            getExerciseWeight(activeStrengthConfig.exerciseAId)
+          }
+          weightB={
+            activeStrength.checkpoint?.weightB ??
+            getExerciseWeight(activeStrengthConfig.exerciseBId)
+          }
+          lastSummaryA={activeStrengthLastA}
+          lastSummaryB={activeStrengthLastB}
           format={activeStrength.format}
           durationMinutes={activeStrength.durationMinutes}
           includeRampUp={activeStrength.includeRampUp}
           restTimerSeconds={state.settings.restTimerSeconds}
+          autoRestOnLog={state.settings.autoRestOnLog}
+          onToggleAutoRest={() => setAutoRestOnLog(!state.settings.autoRestOnLog)}
+          initialCheckpoint={activeStrength.checkpoint}
           muted={muted}
           onToggleMute={() => setMuted((m) => !m)}
           onComplete={handleSessionCompleted}
-          onCancel={() => setActiveStrength(null)}
+          onCancel={() => {
+            setSavedCheckpoint(null)
+            setActiveStrength(null)
+          }}
         />
       )}
 

@@ -25,6 +25,7 @@ import {
   getWeekSummary,
   type StreakStats,
 } from '../utils/overload'
+import { ProgressionChart } from './ProgressionChart'
 
 interface HistoryViewProps {
   state: AppDataState
@@ -249,8 +250,10 @@ export function HistoryView({
           </section>
         </div>
 
-        {/* RIGHT PANE: Personal Records + Workout Log */}
+        {/* RIGHT PANE: Progression Chart + Personal Records + Workout Log */}
         <div className="space-y-4">
+          <ProgressionChart sessions={state.sessions} />
+
           <section className="ios-card p-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-[17px] font-semibold text-white">
@@ -388,9 +391,23 @@ export function HistoryView({
                               </>
                             )}
                           </div>
-                          <h3 className="mt-0.5 text-[15px] font-semibold text-white">
-                            {session.title}
+                          <h3 className="mt-0.5 flex flex-wrap items-center gap-2 text-[15px] font-semibold text-white">
+                            <span>{session.title}</span>
+                            {session.feel && (
+                              <span className="rounded-full bg-[#2C2C2E] px-2 py-0.5 text-[10px] font-semibold text-[#EBEBF5]/80">
+                                {session.feel === 'easy'
+                                  ? 'Easy'
+                                  : session.feel === 'solid'
+                                    ? 'Solid'
+                                    : 'Grinder'}
+                              </span>
+                            )}
                           </h3>
+                          {session.notes && (
+                            <p className="mt-1 text-[12px] italic text-[#8E8E93]">
+                              &ldquo;{session.notes}&rdquo;
+                            </p>
+                          )}
                         </div>
 
                         {isConfirming ? (
