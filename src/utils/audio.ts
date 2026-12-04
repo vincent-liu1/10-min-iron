@@ -1,0 +1,145 @@
+/**
+ * Synthesized Web Audio API cues for gym timers.
+ * Zero external audio assets; handles mobile Safari AudioContext unlocking gracefully.
+ */
+
+let sharedCtx: AudioContext | null = null
+
+function getAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+  if (!AudioCtx) return null
+  if (!sharedCtx) {
+    sharedCtx = new AudioCtx()
+  }
+  if (sharedCtx.state === 'suspended') {
+    void sharedCtx.resume()
+  }
+  return sharedCtx
+}
+
+/** Call inside any user click/tap handler to unlock mobile audio before timer ticks */
+export function unlockAudio(): void {
+  const ctx = getAudioContext()
+  if (!ctx) return
+  if (ctx.state === 'suspended') {
+    void ctx.resume()
+  }
+  // Tiny silent buffer keeps iOS audio session warm
+  try {
+    const buffer = ctx.createBuffer(1, 1, 22050)
+    const source = ctx.createBufferSource()
+    source.buffer = buffer
+    source.connect(ctx.destination)
+    source.start(0)
+  } catch {
+    // Ignore unlock errors
+  }
+}
+
+interface ToneSpec {
+  freq: number
+  startOffset: number
+  duration: number
+  type?: OscillatorType
+  gain?: number
+}
+
+function playSequence(tones: ToneSpec[], muted: boolean): void {
+  if (muted) return
+  const ctx = getAudioContext()
+  if (!ctx) return
+
+  const now = ctx.currentTime
+  for (const tone of tones) {
+    const osc = ctx.createOscillator()
+    const gainNode = ctx.createGain()
+
+    osc.type = tone.type ?? 'triangle'
+    osc.frequency.setValueAtTime(tone.freq, now + tone.startOffset)
+
+    const peak = tone.gain ?? 0.22
+    const start = now + tone.startOffset
+    const end = start + tone.duration
+
+    gainNode.gain.setValueAtTime(0.0001, start)
+    gainNode.gain.exponentialRampToValueAtTime(peak, start + 0.012)
+    gainNode.gain.exponentialRampToValueAtTime(0.0001, end)
+
+    osc.connect(gainNode)
+    gainNode.connect(ctx.destination)
+
+    osc.start(start)
+    osc.stop(end + 0.02)
+  }
+}
+
+/** Short crisp pip for 3, 2, 1 countdowns */
+export function playCountdownBeep(muted: boolean): void {
+  playSequence([{ freq: 660, startOffset: 0, duration: 0.09, type: 'sine', gain: 0.22 }], muted)
+}
+
+/** Bright GO / transition chime (EMOM minute switch or Ramp-Up -> Working Block) */
+export function playTransitionChime(muted: boolean): void {
+  playSequence(
+    [
+      { freq: 880, startOffset: 0, duration: 0.12, type: 'triangle', gain: 0.26 },
+      { freq: 1174.66, startOffset: 0.11, duration: 0.22, type: 'triangle', gain: 0.28 },
+    ],
+    muted,
+  )
+}
+
+/** Crisp double-bell when Density 25s rest timer completes */
+export function playRestComplete(muted: boolean): void {
+  playSequence(
+    [
+      { freq: 783.99, startOffset: 0, duration: 0.1, type: 'sine', gain: 0.22 },
+      { freq: 1046.5, startOffset: 0.11, duration: 0.18, type: 'sine', gain: 0.24 },
+    ],
+    muted,
+  )
+}
+
+/** High-energy ascending cue for Bike HIIT 20s SPRINT */
+export function playSprintCue(muted: boolean): void {
+  playSequence(
+    [
+      { freq: 880, startOffset: 0, duration: 0.09, type: 'sawtooth', gain: 0.14 },
+      { freq: 1174.66, startOffset: 0.09, duration: 0.09, type: 'sawtooth', gain: 0.15 },
+      { freq: 1396.91, startOffset: 0.18, duration: 0.22, type: 'triangle', gain: 0.26 },
+    ],
+    muted,
+  )
+}
+
+/** Mellow descending cue for Bike HIIT 40s Easy Spin / Cool-down */
+export function playRecoverCue(muted: boolean): void {
+  playSequence(
+    [
+      { freq: 659.25, startOffset: 0, duration: 0.12, type: 'sine', gain: 0.2 },
+      { freq: 493.88, startOffset: 0.12, duration: 0.24, type: 'sine', gain: 0.2 },
+    ],
+    muted,
+  )
+}
+
+/** Celebratory chord arpeggio on workout finish */
+export function playCompletionFanfare(muted: boolean): void {
+  playSequence(
+    [
+      { freq: 523.25, startOffset: 0, duration: 0.13, type: 'triangle', gain: 0.22 },
+      { freq: 659.25, startOffset: 0.1, duration: 0.13, type: 'triangle', gain: 0.22 },
+      { freq: 783.99, startOffset: 0.2, duration: 0.14, type: 'triangle', gain: 0.24 },
+      { freq: 1046.5, startOffset: 0.31, duration: 0.38, type: 'triangle', gain: 0.28 },
+    ],
+    muted,
+  )
+}
+
+/** Subtle confirmation tap for quick-log actions */
+export function playTapTick(muted: boolean): void {
+  playSequence([{ freq: 520, startOffset: 0, duration: 0.04, type: 'sine', gain: 0.09 }], muted)
+}
