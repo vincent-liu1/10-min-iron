@@ -24,8 +24,8 @@ export default defineConfig({
         short_name: '10-Min Iron',
         description:
           'Local-first 10-minute daily strength & hypertrophy tracker built for Bowflex home gyms and WFH parent schedules.',
-        theme_color: '#09090b',
-        background_color: '#09090b',
+        theme_color: '#000000',
+        background_color: '#000000',
         display: 'standalone',
         orientation: 'any',
         scope: './',

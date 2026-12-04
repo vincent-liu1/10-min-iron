@@ -1,4 +1,4 @@
-import { CheckCircle2, RotateCcw, Save, ShieldCheck } from 'lucide-react'
+import { CheckCircle2, RotateCcw, ShieldCheck } from 'lucide-react'
 import type { ExerciseDefinition } from '../types'
 import { playTapTick, unlockAudio } from '../utils/audio'
 
@@ -25,20 +25,17 @@ export function ParentModePanel({
 
   const handleTap = (exerciseId: string, delta: number) => {
     unlockAudio()
-    navigator.vibrate?.(12)
     playTapTick(muted)
     onAdjust(exerciseId, delta)
   }
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between rounded-xl border border-sky-500/25 bg-sky-500/10 px-3.5 py-2.5 text-xs">
-        <div className="flex items-center gap-2 text-sky-200">
-          <ShieldCheck className="h-4 w-4 shrink-0 text-sky-400" />
-          <span>
-            <strong className="text-sky-100">Parent Mode:</strong> No ticking clock. Every tap saves instantly so you can chip away all day.
-          </span>
-        </div>
+      <div className="flex items-center gap-2.5 rounded-[16px] bg-[#0A84FF]/12 px-3.5 py-2.5 text-[12px] text-[#64D2FF]">
+        <ShieldCheck className="h-4 w-4 shrink-0" />
+        <span>
+          <strong className="font-semibold text-white">Parent Mode:</strong> No ticking clock. Every tap saves instantly so you can chip away all day.
+        </span>
       </div>
 
       {exercises.map((ex) => {
@@ -51,57 +48,50 @@ export function ParentModePanel({
         const undoStep = isSeconds ? -15 : -1
 
         return (
-          <div
-            key={ex.id}
-            className={`rounded-2xl border p-4 transition ${
-              hitGoal
-                ? 'border-emerald-500/45 bg-emerald-500/10'
-                : 'border-zinc-800 bg-zinc-900/90'
-            }`}
-          >
+          <div key={ex.id} className="ios-card p-4">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h4 className="text-base font-extrabold text-zinc-50">{ex.name}</h4>
-                <p className="text-xs text-zinc-400">
-                  Daily Target: {target}
+                <h4 className="font-display text-[17px] font-semibold text-white">
+                  {ex.name}
+                </h4>
+                <p className="text-[12px] text-[#8E8E93]">
+                  Daily Goal · {target}
                   {isSeconds ? 's' : ' reps'}
                 </p>
               </div>
               <div className="text-right tabular-nums">
                 <div
-                  className={`text-2xl font-black ${
-                    hitGoal ? 'text-emerald-400' : 'text-sky-300'
+                  className={`font-rounded text-[24px] font-bold leading-none ${
+                    hitGoal ? 'text-[#30D158]' : 'text-white'
                   }`}
                 >
                   {count}
-                  <span className="text-sm font-bold text-zinc-400">
+                  <span className="text-[14px] font-semibold text-[#8E8E93]">
                     /{target}
                     {isSeconds ? 's' : ''}
                   </span>
                 </div>
                 {hitGoal && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-400">
-                    <CheckCircle2 className="h-3 w-3" /> Target Hit!
+                  <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#30D158]">
+                    <CheckCircle2 className="h-3 w-3" /> Goal Complete
                   </span>
                 )}
               </div>
             </div>
 
-            {/* Progress Bar */}
-            <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-zinc-800">
+            {/* Clean Apple Health Progress Bar */}
+            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#2C2C2E]">
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
-                  hitGoal
-                    ? 'bg-gradient-to-r from-emerald-500 to-emerald-400'
-                    : 'bg-gradient-to-r from-sky-500 to-indigo-400'
+                  hitGoal ? 'bg-[#30D158]' : 'bg-[#0A84FF]'
                 }`}
                 style={{ width: `${pct}%` }}
               />
             </div>
 
-            {/* Big Thumb-Friendly Tactile 3D Quick-Tap Buttons */}
+            {/* Clean Apple Quick-Tap Buttons */}
             <div
-              className={`mt-3 grid gap-2 ${
+              className={`mt-3.5 grid gap-2 ${
                 isSeconds ? 'grid-cols-4' : 'grid-cols-5'
               }`}
             >
@@ -109,7 +99,7 @@ export function ParentModePanel({
                 type="button"
                 disabled={count <= 0}
                 onClick={() => handleTap(ex.id, undoStep)}
-                className="btn-duo-surface flex min-h-12 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-950 text-sm font-black text-zinc-400 disabled:opacity-30 hover:text-zinc-200"
+                className="flex min-h-12 items-center justify-center rounded-[12px] bg-[#2C2C2E] text-[14px] font-semibold text-[#8E8E93] transition active:bg-[#3A3A3C] disabled:opacity-30"
               >
                 {undoStep}
                 {isSeconds ? 's' : ''}
@@ -119,7 +109,7 @@ export function ParentModePanel({
                   key={inc}
                   type="button"
                   onClick={() => handleTap(ex.id, inc)}
-                  className="btn-duo-sky flex min-h-12 items-center justify-center rounded-xl text-sm font-black"
+                  className="flex min-h-12 items-center justify-center rounded-[12px] bg-[#0A84FF]/18 text-[14px] font-semibold text-[#64D2FF] transition active:bg-[#0A84FF]/30"
                 >
                   +{inc}
                   {isSeconds ? 's' : ''}
@@ -136,7 +126,7 @@ export function ParentModePanel({
           type="button"
           disabled={totalLogged === 0}
           onClick={onResetDraft}
-          className="btn-duo-surface flex h-14 items-center justify-center gap-1.5 rounded-2xl border border-zinc-800 bg-zinc-900 px-4 text-xs font-extrabold text-zinc-400 disabled:opacity-30 hover:text-zinc-200"
+          className="flex h-[52px] items-center justify-center gap-1.5 rounded-[16px] bg-[#1C1C1E] px-4 text-[13px] font-semibold text-[#8E8E93] transition active:bg-[#2C2C2E] disabled:opacity-30"
         >
           <RotateCcw className="h-4 w-4" />
           <span>Clear</span>
@@ -146,10 +136,9 @@ export function ParentModePanel({
           type="button"
           disabled={totalLogged === 0}
           onClick={onSaveSession}
-          className="btn-duo-emerald flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl px-5 text-base font-black disabled:opacity-40"
+          className="flex h-[52px] flex-1 items-center justify-center rounded-[16px] bg-[#0A84FF] px-5 text-[16px] font-semibold text-white transition active:opacity-75 disabled:opacity-35"
         >
-          <Save className="h-5 w-5" />
-          <span>Log Bonus Session</span>
+          Log Bonus Session
         </button>
       </div>
     </div>

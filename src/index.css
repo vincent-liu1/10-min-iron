@@ -1,13 +1,19 @@
 @import "tailwindcss";
 
 @layer base {
+  :root {
+    color-scheme: dark;
+  }
+
   html,
   body {
-    background-color: #09090b;
-    color: #f4f4f5;
+    background-color: #000000;
+    color: #ffffff;
     font-family:
-      -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "SF Pro Display",
-      "Inter", system-ui, sans-serif;
+      -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+      system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
     overscroll-behavior-y: none;
@@ -19,6 +25,16 @@
     user-select: none;
     -webkit-user-select: none;
   }
+}
+
+.font-display {
+  font-family:
+    -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
+}
+
+.font-rounded {
+  font-family:
+    "SF Pro Rounded", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 }
 
 .tabular-nums {
@@ -38,6 +54,24 @@
   padding-right: max(1rem, env(safe-area-inset-right));
 }
 
+/* Apple iOS grouped surfaces */
+.ios-card {
+  background-color: #1c1c1e;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 20px;
+}
+
+.ios-well {
+  background-color: #2c2c2e;
+  border-radius: 14px;
+}
+
+.ios-glass {
+  background-color: rgba(18, 18, 20, 0.82);
+  backdrop-filter: saturate(180%) blur(24px);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+}
+
 /* iPhone Duo Folded (466x678) & Unfolded (890x626) responsive shell */
 .duo-shell {
   width: 100%;
@@ -52,7 +86,7 @@
   }
 }
 
-/* Fold-aware 2-column book split for iPhone Duo unfolded (890x626) with center hinge breathing room */
+/* Fold-aware 2-column book split for iPhone Duo unfolded (890x626) with center crease gutter */
 .duo-book-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -74,7 +108,7 @@
   }
 }
 
-/* Short-height compact timer ring for iPhone Duo 678px folded & 626px unfolded viewports */
+/* Short-height compact timer ring for iPhone Duo 678px folded & 626px unfolded */
 .duo-timer-ring {
   width: 13rem;
   height: 13rem;
@@ -94,54 +128,11 @@
   }
 }
 
-/* Tactile Duolingo-inspired 3D push buttons for iPhone touch feedback */
-.btn-duo-amber {
-  background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 100%);
-  color: #09090b;
-  box-shadow: 0 4px 0 #b45309, 0 8px 20px -4px rgba(245, 158, 11, 0.35);
-  transition: transform 90ms cubic-bezier(0.2, 0, 0, 1), box-shadow 90ms cubic-bezier(0.2, 0, 0, 1);
-}
-.btn-duo-amber:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow: 0 1px 0 #b45309, 0 3px 10px -2px rgba(245, 158, 11, 0.25);
-}
-
-.btn-duo-emerald {
-  background: linear-gradient(180deg, #34d399 0%, #10b981 100%);
-  color: #052e16;
-  box-shadow: 0 4px 0 #047857, 0 8px 20px -4px rgba(16, 185, 129, 0.35);
-  transition: transform 90ms cubic-bezier(0.2, 0, 0, 1), box-shadow 90ms cubic-bezier(0.2, 0, 0, 1);
-}
-.btn-duo-emerald:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow: 0 1px 0 #047857, 0 3px 10px -2px rgba(16, 185, 129, 0.25);
-}
-
-.btn-duo-sky {
-  background: linear-gradient(180deg, #38bdf8 0%, #0ea5e9 100%);
-  color: #082f49;
-  box-shadow: 0 4px 0 #0369a1, 0 8px 20px -4px rgba(14, 165, 233, 0.35);
-  transition: transform 90ms cubic-bezier(0.2, 0, 0, 1), box-shadow 90ms cubic-bezier(0.2, 0, 0, 1);
-}
-.btn-duo-sky:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow: 0 1px 0 #0369a1, 0 3px 10px -2px rgba(14, 165, 233, 0.25);
-}
-
-.btn-duo-surface {
-  box-shadow: 0 3px 0 #18181b;
-  transition: transform 80ms cubic-bezier(0.2, 0, 0, 1), box-shadow 80ms cubic-bezier(0.2, 0, 0, 1);
-}
-.btn-duo-surface:active:not(:disabled) {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 #18181b;
-}
-
-/* Smooth iOS bottom-sheet slide up & celebratory pop */
+/* Smooth iOS modal sheet entrance */
 @keyframes sheetUp {
   from {
     opacity: 0;
-    transform: translateY(28px);
+    transform: translateY(20px);
   }
   to {
     opacity: 1;
@@ -149,40 +140,6 @@
   }
 }
 
-@keyframes popBounce {
-  0% {
-    transform: scale(0.75);
-    opacity: 0;
-  }
-  65% {
-    transform: scale(1.08);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-}
-
-@keyframes confettiFall {
-  0% {
-    transform: translateY(-16px) rotate(0deg) scale(1);
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(130px) rotate(320deg) scale(0.7);
-    opacity: 0;
-  }
-}
-
 .animate-sheet-up {
-  animation: sheetUp 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.animate-pop-bounce {
-  animation: popBounce 380ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
-}
-
-.animate-confetti {
-  animation: confettiFall 1.35s cubic-bezier(0.2, 0.7, 0.4, 1) forwards;
+  animation: sheetUp 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }

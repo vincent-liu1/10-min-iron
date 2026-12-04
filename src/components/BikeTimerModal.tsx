@@ -1,11 +1,9 @@
 import {
-  Bike,
   Check,
   Flame,
   Pause,
   Play,
   Sun,
-  Timer,
   Volume2,
   VolumeX,
   X,
@@ -39,7 +37,7 @@ function buildHiitSegments(): BikeSegment[] {
       id: 'warmup',
       kind: 'warmup',
       label: 'Warm-Up',
-      cue: 'Easy cadence • Build warmth in legs',
+      cue: 'Easy cadence · Build warmth in legs',
       durationSec: 120,
     },
   ]
@@ -49,7 +47,7 @@ function buildHiitSegments(): BikeSegment[] {
       id: `sprint-${round}`,
       kind: 'sprint',
       label: `Sprint ${round} of 6`,
-      cue: 'HARD EFFORT • Push resistance & cadence!',
+      cue: 'Hard effort · Push resistance & cadence',
       durationSec: 20,
       roundNumber: round,
     })
@@ -57,7 +55,7 @@ function buildHiitSegments(): BikeSegment[] {
       id: `recover-${round}`,
       kind: 'recover',
       label: `Easy Spin ${round} of 6`,
-      cue: 'Dial back & catch breath • Keep legs moving',
+      cue: 'Dial back & catch your breath',
       durationSec: 40,
       roundNumber: round,
     })
@@ -67,7 +65,7 @@ function buildHiitSegments(): BikeSegment[] {
     id: 'cooldown',
     kind: 'cooldown',
     label: 'Cool-Down',
-    cue: 'Flush legs • Slow nasal breathing',
+    cue: 'Flush legs · Slow nasal breathing',
     durationSec: 120,
   })
 
@@ -105,8 +103,8 @@ export function BikeTimerModal({
     useState<AbsFinisherId>(defaultAbsFinisher)
 
   const segments = useMemo(() => buildHiitSegments(), [])
-  const totalBikeSec = 600 // 10:00 exact
-  const absTotalSec = 120 // 2:00 exact
+  const totalBikeSec = 600
+  const absTotalSec = 120
 
   const [elapsedMs, setElapsedMs] = useState<number>(0)
   const [absRemainingMs, setAbsRemainingMs] = useState<number>(absTotalSec * 1000)
@@ -126,7 +124,6 @@ export function BikeTimerModal({
 
   const { isLocked } = useWakeLock(isRunning && stage !== 'bike-done' && stage !== 'abs-done')
 
-  // Helper to locate current HIIT segment from elapsed seconds
   const getCurrentHiitSegment = (elapsedSec: number) => {
     let cursor = 0
     for (let i = 0; i < segments.length; i += 1) {
@@ -150,7 +147,6 @@ export function BikeTimerModal({
     }
   }
 
-  // Main timestamp-accurate loop for Bike & 2-Min Abs Finisher
   useEffect(() => {
     if (!isRunning || stage === 'bike-done' || stage === 'abs-done') return
     lastTickRef.current = Date.now()
@@ -187,7 +183,6 @@ export function BikeTimerModal({
               }
             }
           } else {
-            // Steady spin final 3-2-1
             const remCeil = Math.ceil((totalBikeSec * 1000 - next) / 1000)
             if (remCeil >= 1 && remCeil <= 3) {
               const cueKey = `steady-${remCeil}`
@@ -277,24 +272,19 @@ export function BikeTimerModal({
         ? [
             {
               exerciseId: selectedFinisher,
-              sets: [absSec],
-              totalValue: absSec,
+              sets: [
+                selectedFinisher === 'dead-bugs'
+                  ? Math.max(1, Math.round(absSec / 4))
+                  : absSec,
+              ],
+              totalValue:
+                selectedFinisher === 'dead-bugs'
+                  ? Math.max(1, Math.round(absSec / 4))
+                  : absSec,
               trackingUnit: selectedFinisher === 'dead-bugs' ? 'reps' : 'seconds',
             },
           ]
         : [],
-    }
-
-    // For Dead Bugs, estimate/record clean timed seconds in absFinisherSeconds while keeping exercise summary accurate
-    if (withAbsFinisher && selectedFinisher === 'dead-bugs') {
-      session.exercises = [
-        {
-          exerciseId: 'dead-bugs',
-          sets: [Math.max(1, Math.round(absSec / 4))],
-          totalValue: Math.max(1, Math.round(absSec / 4)),
-          trackingUnit: 'reps',
-        },
-      ]
     }
 
     onComplete(session)
@@ -324,13 +314,6 @@ export function BikeTimerModal({
     THURSDAY_ABS_FINISHERS.find((f) => f.id === selectedFinisher) ??
     THURSDAY_ABS_FINISHERS[0]
 
-  const segmentBannerStyles: Record<BikeSegment['kind'], string> = {
-    warmup: 'border-sky-500/50 bg-sky-500/15 text-sky-200',
-    sprint: 'border-amber-400 bg-amber-500/25 text-amber-100',
-    recover: 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200',
-    cooldown: 'border-indigo-400/50 bg-indigo-500/15 text-indigo-200',
-  }
-
   const bikeRingRadius = 96
   const bikeRingCirc = 2 * Math.PI * bikeRingRadius
   const bikeRingRatio =
@@ -342,46 +325,48 @@ export function BikeTimerModal({
   const bikeRingOffset = bikeRingCirc * (1 - bikeRingRatio)
   const bikeRingStroke =
     stage === 'abs-finisher'
-      ? '#34d399'
+      ? '#30D158'
       : bikeMode === 'hiit'
         ? hiitState.segment.kind === 'sprint'
-          ? '#fbbf24'
+          ? '#FF9F0A'
           : hiitState.segment.kind === 'recover'
-            ? '#34d399'
+            ? '#30D158'
             : hiitState.segment.kind === 'warmup'
-              ? '#38bdf8'
-              : '#818cf8'
-        : '#38bdf8'
+              ? '#64D2FF'
+              : '#0A84FF'
+        : '#0A84FF'
+
+  const phaseTextColor: Record<BikeSegment['kind'], string> = {
+    warmup: 'text-[#64D2FF]',
+    sprint: 'text-[#FF9F0A]',
+    recover: 'text-[#30D158]',
+    cooldown: 'text-[#0A84FF]',
+  }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-zinc-950 text-zinc-50">
+    <div className="fixed inset-0 z-50 flex flex-col bg-black text-white">
       {/* Top Bar */}
-      <div className="duo-shell safe-x flex items-center justify-between gap-2 border-b border-zinc-800/80 py-2.5 safe-top">
+      <div className="duo-shell safe-x flex items-center justify-between gap-2 border-b border-white/[0.08] py-2.5 safe-top">
         <div>
-          <div className="flex items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/20 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-sky-300">
-              {stage === 'abs-finisher' ? (
-                <>
-                  <Timer className="h-3 w-3" /> 2-Min Abs Finisher
-                </>
-              ) : (
-                <>
-                  <Bike className="h-3 w-3" />{' '}
-                  {bikeMode === 'hiit' ? 'Bike HIIT' : 'Steady Spin'}
-                </>
-              )}
+          <div className="flex items-center gap-2 text-[12px] font-semibold">
+            <span className="text-[#64D2FF]">
+              {stage === 'abs-finisher'
+                ? '2-Min Abs Finisher'
+                : bikeMode === 'hiit'
+                  ? 'Bike HIIT'
+                  : 'Steady Spin'}
             </span>
             {isLocked && (
-              <span className="inline-flex items-center gap-0.5 rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
-                <Sun className="h-2.5 w-2.5" /> Awake
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#30D158]">
+                <Sun className="h-3 w-3" /> Awake
               </span>
             )}
           </div>
-          <div className="mt-0.5 text-sm font-extrabold text-zinc-100">
+          <div className="text-[15px] font-semibold text-white">
             {stage === 'abs-finisher'
               ? finisherMeta.label
               : bikeMode === 'hiit'
-                ? '2m Warm • 6× (20s/40s) • 2m Cool'
+                ? '2m Warm · 6× 20s/40s · 2m Cool'
                 : '10-Min Zone 2 Spin'}
           </div>
         </div>
@@ -394,39 +379,37 @@ export function BikeTimerModal({
               onToggleMute()
             }}
             aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-            className={`flex h-12 w-12 items-center justify-center rounded-xl border active:scale-95 ${
-              muted
-                ? 'border-zinc-700 bg-zinc-900 text-zinc-400'
-                : 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+            className={`flex h-10 w-10 items-center justify-center rounded-full bg-[#1C1C1E] transition active:bg-[#2C2C2E] ${
+              muted ? 'text-[#8E8E93]' : 'text-[#30D158]'
             }`}
           >
-            {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+            {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </button>
 
           <button
             type="button"
             onClick={() => setConfirmExit(true)}
             aria-label="Close bike timer"
-            className="flex h-12 w-12 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-300 active:scale-95"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-[#1C1C1E] text-[#8E8E93] transition active:bg-[#2C2C2E]"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
       </div>
 
-      {/* Main Content: 1-Col on 466x678 Folded, 2-Pane Split on 890x626 Unfolded */}
+      {/* Main Content */}
       <div className="duo-shell safe-x flex flex-1 flex-col justify-center gap-4 overflow-y-auto py-4">
         {stage === 'bike' && (
           <div className="duo-book-grid w-full md:items-center">
-            {/* LEFT PANE: Progress Bar + Circular Ring Countdown */}
+            {/* LEFT PANE */}
             <div className="space-y-4">
               {bikeMode === 'hiit' ? (
                 <div>
-                  <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold text-zinc-400 tabular-nums">
+                  <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[#8E8E93] tabular-nums">
                     <span>Elapsed {formatDuration(elapsedSec)}</span>
                     <span>Left {formatDuration(remainingBikeSec)}</span>
                   </div>
-                  <div className="flex h-3.5 w-full gap-0.5 overflow-hidden rounded-full bg-zinc-900 p-0.5">
+                  <div className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-[#1C1C1E]">
                     {segments.map((seg, idx) => {
                       const widthPct = (seg.durationSec / totalBikeSec) * 100
                       const isPast = idx < hiitState.index
@@ -438,18 +421,18 @@ export function BikeTimerModal({
                           : 0
                       const barColor =
                         seg.kind === 'sprint'
-                          ? 'bg-amber-400'
+                          ? 'bg-[#FF9F0A]'
                           : seg.kind === 'recover'
-                            ? 'bg-emerald-400'
+                            ? 'bg-[#30D158]'
                             : seg.kind === 'warmup'
-                              ? 'bg-sky-400'
-                              : 'bg-indigo-400'
+                              ? 'bg-[#64D2FF]'
+                              : 'bg-[#0A84FF]'
 
                       return (
                         <div
                           key={seg.id}
                           style={{ width: `${widthPct}%` }}
-                          className="relative h-full overflow-hidden rounded-sm bg-zinc-800"
+                          className="relative h-full overflow-hidden rounded-sm bg-[#2C2C2E]"
                         >
                           <div
                             className={`h-full transition-all duration-150 ${barColor}`}
@@ -462,20 +445,19 @@ export function BikeTimerModal({
                 </div>
               ) : (
                 <div>
-                  <div className="mb-1.5 flex items-center justify-between text-xs font-bold text-zinc-400 tabular-nums">
+                  <div className="mb-1.5 flex items-center justify-between text-[12px] font-medium text-[#8E8E93] tabular-nums">
                     <span>Steady Spin</span>
                     <span>{Math.round((elapsedSec / totalBikeSec) * 100)}%</span>
                   </div>
-                  <div className="h-3 w-full overflow-hidden rounded-full bg-zinc-900">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[#1C1C1E]">
                     <div
-                      className="h-full bg-gradient-to-r from-sky-400 to-indigo-400 transition-all duration-150"
+                      className="h-full bg-[#0A84FF] transition-all duration-150"
                       style={{ width: `${(elapsedSec / totalBikeSec) * 100}%` }}
                     />
                   </div>
                 </div>
               )}
 
-              {/* Huge Circular Ring Countdown */}
               <div className="flex flex-col items-center">
                 <div className="duo-timer-ring relative flex items-center justify-center">
                   <svg
@@ -488,8 +470,8 @@ export function BikeTimerModal({
                       cy="108"
                       r={bikeRingRadius}
                       fill="none"
-                      stroke="#27272a"
-                      strokeWidth="12"
+                      stroke="rgba(255,255,255,0.12)"
+                      strokeWidth="10"
                     />
                     <circle
                       cx="108"
@@ -497,7 +479,7 @@ export function BikeTimerModal({
                       r={bikeRingRadius}
                       fill="none"
                       stroke={bikeRingStroke}
-                      strokeWidth="12"
+                      strokeWidth="10"
                       strokeLinecap="round"
                       strokeDasharray={bikeRingCirc}
                       strokeDashoffset={bikeRingOffset}
@@ -507,57 +489,57 @@ export function BikeTimerModal({
 
                   <div className="relative text-center">
                     <div
-                      className={`text-5xl font-black leading-none tracking-tighter tabular-nums sm:text-6xl ${
+                      className={`font-rounded text-[52px] font-bold leading-none tracking-tight tabular-nums sm:text-[60px] ${
                         bikeMode === 'hiit' && hiitState.segment.kind === 'sprint'
-                          ? 'text-amber-400'
-                          : 'text-zinc-50'
+                          ? 'text-[#FF9F0A]'
+                          : 'text-white'
                       }`}
                     >
                       {bikeMode === 'hiit'
                         ? formatDuration(Math.ceil(hiitState.segRemaining))
                         : formatDuration(remainingBikeSec)}
                     </div>
-                    <div className="mt-1.5 text-xs font-extrabold uppercase tracking-wider text-zinc-400 tabular-nums">
+                    <div className="mt-1.5 text-[12px] font-medium text-[#8E8E93] tabular-nums">
                       {bikeMode === 'hiit'
-                        ? `Total Left ${formatDuration(remainingBikeSec)}`
-                        : 'Zone 2 Spin'}
+                        ? `${formatDuration(remainingBikeSec)} left`
+                        : 'Zone 2'}
                     </div>
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* RIGHT PANE: High-Contrast Phase Banner */}
+            {/* RIGHT PANE */}
             <div>
               {bikeMode === 'hiit' ? (
-                <div
-                  className={`rounded-3xl border p-6 text-center transition ${
-                    segmentBannerStyles[hiitState.segment.kind]
-                  }`}
-                >
-                  <div className="flex items-center justify-center gap-2 text-xs font-black uppercase tracking-widest">
+                <div className="ios-card p-6 text-center">
+                  <div
+                    className={`inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold uppercase tracking-wide ${
+                      phaseTextColor[hiitState.segment.kind]
+                    }`}
+                  >
                     {hiitState.segment.kind === 'sprint' && (
                       <Flame className="h-4 w-4 fill-current" />
                     )}
                     <span>{hiitState.segment.label}</span>
                   </div>
-                  <p className="mt-2 text-xl font-black text-zinc-50">
+                  <p className="font-display mt-2 text-[22px] font-bold text-white leading-snug">
                     {hiitState.segment.cue}
                   </p>
                   {hiitState.index < segments.length - 1 && (
-                    <p className="mt-3 text-xs font-semibold opacity-80">
+                    <p className="mt-3 text-[13px] text-[#8E8E93]">
                       Up Next: {segments[hiitState.index + 1].label} (
                       {formatDuration(segments[hiitState.index + 1].durationSec)})
                     </p>
                   )}
                 </div>
               ) : (
-                <div className="rounded-3xl border border-sky-500/40 bg-sky-500/10 p-6 text-center">
-                  <div className="text-xs font-black uppercase tracking-widest text-sky-300">
-                    Zone 2 Steady Spin
+                <div className="ios-card p-6 text-center">
+                  <div className="text-[13px] font-semibold uppercase tracking-wide text-[#64D2FF]">
+                    Steady Spin
                   </div>
-                  <p className="mt-2 text-xl font-black text-zinc-50">
-                    Conversational pace • Smooth 75–90 RPM cadence
+                  <p className="font-display mt-2 text-[22px] font-bold text-white leading-snug">
+                    Conversational pace · Smooth 75–90 RPM
                   </p>
                 </div>
               )}
@@ -565,108 +547,122 @@ export function BikeTimerModal({
           </div>
         )}
 
-        {/* BIKE COMPLETE -> 1-TAP LAUNCH INTO 2-MIN ABS FINISHER */}
         {stage === 'bike-done' && (
-          <div className="my-auto space-y-5 text-center">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-500/20 text-emerald-400">
-              <Check className="h-9 w-9 stroke-[3]" />
+          <div className="mx-auto my-auto w-full max-w-md space-y-5 text-center">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#30D158]/20 text-[#30D158]">
+              <Check className="h-8 w-8 stroke-[2.8]" />
             </div>
             <div>
-              <h2 className="text-2xl font-black text-zinc-50">
-                10-Min Ride Crushed!
+              <h2 className="font-display text-[26px] font-bold text-white">
+                Ride Complete
               </h2>
-              <p className="mt-1 text-sm text-zinc-400">
-                Want to stack the optional 2-Min Abs Finisher right now?
+              <p className="mt-1 text-[14px] text-[#8E8E93]">
+                Add the optional 2-minute abs finisher?
               </p>
             </div>
 
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/90 p-4 text-left">
-              <div className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-                Choose 2-Min Abs Finisher
+            <div className="ios-card p-4 text-left">
+              <div className="text-[12px] font-medium text-[#8E8E93]">
+                2-Min Abs Finisher
               </div>
-              <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+              <div className="mt-2.5 grid grid-cols-3 gap-1 rounded-[12px] bg-[#2C2C2E] p-1">
                 {THURSDAY_ABS_FINISHERS.map((f) => (
                   <button
                     key={f.id}
                     type="button"
                     onClick={() => setSelectedFinisher(f.id)}
-                    className={`min-h-12 rounded-xl border px-2 text-xs font-bold leading-tight ${
+                    className={`min-h-10 rounded-[9px] px-1.5 text-[11px] font-semibold leading-tight ${
                       selectedFinisher === f.id
-                        ? 'border-sky-400 bg-sky-500/20 text-sky-100'
-                        : 'border-zinc-800 bg-zinc-950 text-zinc-400'
+                        ? 'bg-[#48484A] text-white'
+                        : 'text-[#8E8E93]'
                     }`}
                   >
                     {f.label}
                   </button>
                 ))}
               </div>
-              <p className="mt-2 text-xs text-zinc-400">{finisherMeta.cue}</p>
+              <p className="mt-2.5 text-[12px] text-[#8E8E93]">{finisherMeta.cue}</p>
 
               <button
                 type="button"
                 onClick={handleLaunchAbsFinisher}
-                className="mt-3.5 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-sky-400 to-indigo-500 text-base font-black text-zinc-950 active:scale-[0.98]"
+                className="mt-4 flex h-[52px] w-full items-center justify-center gap-2 rounded-[16px] bg-[#0A84FF] text-[16px] font-semibold text-white active:opacity-75"
               >
-                <Play className="h-5 w-5 fill-current" />
-                <span>Launch 2-Min {finisherMeta.label}</span>
+                <Play className="h-4 w-4 fill-current" />
+                <span>Start 2-Min {finisherMeta.label}</span>
               </button>
             </div>
 
             <button
               type="button"
               onClick={() => saveSession(false)}
-              className="flex h-14 w-full items-center justify-center rounded-2xl border border-emerald-500/40 bg-emerald-500/15 text-base font-black text-emerald-300 active:scale-[0.98]"
+              className="flex h-[52px] w-full items-center justify-center rounded-[16px] bg-[#1C1C1E] text-[15px] font-semibold text-[#30D158] active:bg-[#2C2C2E]"
             >
-              Skip Abs &amp; Save Bike Session
+              Skip Abs &amp; Save Ride
             </button>
           </div>
         )}
 
-        {/* 2-MIN ABS FINISHER STAGE */}
         {stage === 'abs-finisher' && (
-          <>
-            <div>
-              <div className="mb-1.5 flex items-center justify-between text-xs font-bold text-zinc-400">
-                <span>2-Min Abs Finisher</span>
-                <span>Chimes every 30s</span>
-              </div>
-              <div className="h-3 w-full overflow-hidden rounded-full bg-zinc-900">
-                <div
-                  className="h-full bg-gradient-to-r from-emerald-400 to-sky-400 transition-all duration-150"
-                  style={{
-                    width: `${((absTotalSec * 1000 - absRemainingMs) / (absTotalSec * 1000)) * 100}%`,
-                  }}
-                />
+          <div className="duo-book-grid w-full md:items-center">
+            <div className="flex flex-col items-center">
+              <div className="duo-timer-ring relative flex items-center justify-center">
+                <svg
+                  className="absolute inset-0 h-full w-full -rotate-90"
+                  viewBox="0 0 216 216"
+                  aria-hidden="true"
+                >
+                  <circle
+                    cx="108"
+                    cy="108"
+                    r={bikeRingRadius}
+                    fill="none"
+                    stroke="rgba(255,255,255,0.12)"
+                    strokeWidth="10"
+                  />
+                  <circle
+                    cx="108"
+                    cy="108"
+                    r={bikeRingRadius}
+                    fill="none"
+                    stroke="#30D158"
+                    strokeWidth="10"
+                    strokeLinecap="round"
+                    strokeDasharray={bikeRingCirc}
+                    strokeDashoffset={bikeRingOffset}
+                    className="transition-[stroke-dashoffset] duration-150"
+                  />
+                </svg>
+
+                <div className="relative text-center">
+                  <div className="font-rounded text-[52px] font-bold leading-none tracking-tight text-white tabular-nums sm:text-[60px]">
+                    {formatDuration(Math.ceil(absRemainingMs / 1000))}
+                  </div>
+                  <div className="mt-1.5 text-[12px] font-medium text-[#8E8E93]">
+                    30s Chimes
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div className="text-center">
-              <div
-                className="font-black leading-none tracking-tighter text-emerald-300 tabular-nums"
-                style={{ fontSize: 'clamp(4.75rem, 22vw, 6.75rem)' }}
-              >
-                {formatDuration(Math.ceil(absRemainingMs / 1000))}
-              </div>
-            </div>
-
-            <div className="rounded-3xl border border-emerald-500/40 bg-emerald-500/10 p-5 text-center">
-              <div className="text-xs font-black uppercase tracking-widest text-emerald-300">
+            <div className="ios-card p-6 text-center">
+              <div className="text-[13px] font-semibold text-[#30D158]">
                 Core Finisher
               </div>
-              <h2 className="mt-1 text-2xl font-black text-zinc-50">
+              <h2 className="font-display mt-1 text-[24px] font-bold text-white">
                 {finisherMeta.label}
               </h2>
-              <p className="mt-1.5 text-sm font-semibold text-zinc-300">
+              <p className="mt-2 text-[14px] text-[#8E8E93]">
                 {finisherMeta.cue}
               </p>
             </div>
-          </>
+          </div>
         )}
       </div>
 
-      {/* Bottom Controls (hidden on bike-done chooser) */}
+      {/* Bottom Controls */}
       {stage !== 'bike-done' && (
-        <div className="border-t border-zinc-800/80 bg-zinc-950/95 py-2.5 safe-bottom">
+        <div className="ios-glass border-t border-white/[0.08] py-2.5 safe-bottom">
           <div className="duo-shell safe-x flex items-center gap-2.5">
             <button
               type="button"
@@ -674,20 +670,20 @@ export function BikeTimerModal({
                 unlockAudio()
                 setIsRunning((r) => !r)
               }}
-              className={`flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl text-base font-black transition active:scale-[0.98] ${
+              className={`flex h-[52px] flex-1 items-center justify-center gap-2 rounded-[16px] text-[16px] font-semibold transition active:opacity-75 ${
                 isRunning
-                  ? 'border border-zinc-700 bg-zinc-900 text-zinc-100'
-                  : 'bg-sky-400 text-zinc-950'
+                  ? 'bg-[#1C1C1E] text-white'
+                  : 'bg-[#0A84FF] text-white'
               }`}
             >
               {isRunning ? (
                 <>
-                  <Pause className="h-5 w-5 fill-current" />
+                  <Pause className="h-4 w-4 fill-current" />
                   <span>Pause</span>
                 </>
               ) : (
                 <>
-                  <Play className="h-5 w-5 fill-current" />
+                  <Play className="h-4 w-4 fill-current" />
                   <span>Resume</span>
                 </>
               )}
@@ -708,43 +704,45 @@ export function BikeTimerModal({
                   saveSession(true)
                 }
               }}
-              className="flex h-14 items-center justify-center gap-1.5 rounded-2xl border border-emerald-500/40 bg-emerald-500/15 px-5 text-sm font-black text-emerald-300 active:scale-[0.98]"
+              className="flex h-[52px] items-center justify-center gap-1.5 rounded-[16px] bg-[#30D158]/18 px-6 text-[15px] font-semibold text-[#30D158] active:bg-[#30D158]/30"
             >
-              <Check className="h-5 w-5" />
-              <span>Finish</span>
+              <Check className="h-4 w-4 stroke-[2.5]" />
+              <span>End</span>
             </button>
           </div>
         </div>
       )}
 
       {confirmExit && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/80 p-4">
-          <div className="w-full max-w-sm rounded-3xl border border-zinc-800 bg-zinc-900 p-5">
-            <h3 className="text-lg font-black text-zinc-50">Leave bike session?</h3>
-            <p className="mt-1 text-sm text-zinc-400">
-              You can save what you completed or discard it.
+        <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-xs rounded-[24px] border border-white/[0.1] bg-[#1C1C1E] p-5 text-center">
+            <h3 className="font-display text-[18px] font-semibold text-white">
+              End Bike Session?
+            </h3>
+            <p className="mt-1 text-[13px] text-[#8E8E93]">
+              Save your progress or discard this ride.
             </p>
             <div className="mt-4 flex flex-col gap-2">
               <button
                 type="button"
                 onClick={() => saveSession(stage === 'abs-finisher')}
-                className="flex min-h-12 items-center justify-center rounded-xl bg-emerald-400 text-sm font-black text-zinc-950"
+                className="flex h-12 items-center justify-center rounded-[14px] bg-[#30D158] text-[15px] font-semibold text-black"
               >
                 Save &amp; Exit
               </button>
               <button
                 type="button"
                 onClick={onCancel}
-                className="flex min-h-12 items-center justify-center rounded-xl border border-rose-500/40 bg-rose-500/15 text-sm font-bold text-rose-200"
+                className="flex h-12 items-center justify-center rounded-[14px] bg-[#FF453A]/15 text-[15px] font-semibold text-[#FF453A]"
               >
-                Discard Session
+                Discard
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmExit(false)}
-                className="flex min-h-12 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-800 text-sm font-bold text-zinc-200"
+                className="flex h-12 items-center justify-center rounded-[14px] bg-[#2C2C2E] text-[15px] font-semibold text-white"
               >
-                Keep Going
+                Continue
               </button>
             </div>
           </div>

@@ -1,6 +1,6 @@
 import {
   Award,
-  CheckCircle2,
+  Check,
   Flame,
   Plus,
   Sparkles,
@@ -20,16 +20,6 @@ interface PostWorkoutSummaryProps {
   onUpdateSession: (updated: WorkoutSession) => void
   onClose: () => void
 }
-
-const CONFETTI_PIECES = [
-  { left: '10%', delay: '0ms', color: '#fbbf24' },
-  { left: '22%', delay: '90ms', color: '#34d399' },
-  { left: '34%', delay: '40ms', color: '#38bdf8' },
-  { left: '48%', delay: '120ms', color: '#fb923c' },
-  { left: '62%', delay: '30ms', color: '#a78bfa' },
-  { left: '75%', delay: '100ms', color: '#34d399' },
-  { left: '88%', delay: '60ms', color: '#fbbf24' },
-]
 
 export function PostWorkoutSummary({
   session,
@@ -86,79 +76,56 @@ export function PostWorkoutSummary({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-sm md:items-center md:p-4">
-      <div className="animate-sheet-up relative flex max-h-[92vh] w-full max-w-[500px] flex-col overflow-hidden rounded-t-3xl border border-zinc-800 bg-zinc-950 shadow-2xl md:max-w-2xl md:rounded-3xl">
-        {/* Celebratory Duo Confetti Burst */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-40 overflow-hidden" aria-hidden="true">
-          {CONFETTI_PIECES.map((piece, i) => (
-            <span
-              key={i}
-              className="animate-confetti absolute top-2 h-2.5 w-2.5 rounded-sm"
-              style={{
-                left: piece.left,
-                animationDelay: piece.delay,
-                backgroundColor: piece.color,
-              }}
-            />
-          ))}
-        </div>
-
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-md md:items-center md:p-4">
+      <div className="animate-sheet-up flex max-h-[92vh] w-full max-w-[500px] flex-col overflow-hidden rounded-t-[28px] border border-white/[0.1] bg-[#141416] shadow-2xl md:max-w-2xl md:rounded-[28px]">
         {/* iOS Drag Handle */}
-        <div className="flex justify-center pt-2.5 sm:hidden">
-          <div className="h-1.5 w-11 rounded-full bg-zinc-700/90" />
+        <div className="flex justify-center pt-2.5 md:hidden">
+          <div className="h-1 w-10 rounded-full bg-white/20" />
         </div>
 
-        {/* Celebratory Banner */}
-        <div
-          className={`rounded-t-3xl border-b border-zinc-800 px-5 pt-3 pb-5 text-center ${
-            isCore
-              ? 'bg-gradient-to-b from-amber-500/20 to-zinc-950'
-              : 'bg-gradient-to-b from-sky-500/20 to-zinc-950'
-          }`}
-        >
+        {/* Clean Apple Fitness Completion Header */}
+        <div className="border-b border-white/[0.08] px-5 pt-4 pb-5 text-center">
           <div
-            className={`animate-pop-bounce mx-auto flex h-16 w-16 items-center justify-center rounded-3xl ${
+            className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full ${
               isCore
-                ? 'bg-emerald-500/20 text-emerald-400 ring-2 ring-emerald-400/40'
-                : 'bg-sky-500/20 text-sky-300 ring-2 ring-sky-400/40'
+                ? 'bg-[#30D158]/20 text-[#30D158]'
+                : 'bg-[#0A84FF]/20 text-[#64D2FF]'
             }`}
           >
-            <CheckCircle2 className="h-9 w-9 stroke-[2.5]" />
+            <Check className="h-7 w-7 stroke-[2.8]" />
           </div>
-          <h2 className="mt-2.5 text-2xl font-black text-zinc-50">
-            Session Logged!
+          <h2 className="font-display mt-3 text-[24px] font-bold tracking-tight text-white">
+            Workout Complete
           </h2>
-          <p className="mt-0.5 text-sm font-semibold text-zinc-300">
+          <p className="mt-0.5 text-[14px] text-[#8E8E93]">
             {session.title}
             {session.durationSeconds > 0
-              ? ` • ${formatDuration(session.durationSeconds)}`
+              ? ` · ${formatDuration(session.durationSeconds)}`
               : ''}
           </p>
 
-          {/* Guilt-Free Streak Progress Pill */}
-          <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+          <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2">
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-black ${
+              className={`rounded-full px-3 py-1 text-[12px] font-semibold tabular-nums ${
                 currentWeek.wonWeek
-                  ? 'bg-emerald-500/20 text-emerald-300'
-                  : 'bg-amber-500/20 text-amber-300'
+                  ? 'bg-[#30D158]/18 text-[#30D158]'
+                  : 'bg-[#FF9F0A]/18 text-[#FF9F0A]'
               }`}
             >
-              {currentWeek.coreCount} / {currentWeek.coreTarget} Core Days This Week
-              {currentWeek.wonWeek ? ' • Week Won!' : ''}
+              {currentWeek.coreCount}/{currentWeek.coreTarget} Core Days
+              {currentWeek.wonWeek ? ' · Week Complete' : ''}
             </span>
             {weeklyStreak > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-zinc-900 px-3 py-1 text-xs font-black text-amber-300">
-                <Flame className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                {weeklyStreak} Week Streak
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#1C1C1E] px-3 py-1 text-[12px] font-semibold text-[#FF9F0A] tabular-nums">
+                <Flame className="h-3.5 w-3.5 fill-[#FF9F0A]" />
+                {weeklyStreak}w Streak
               </span>
             )}
           </div>
         </div>
 
-        {/* Scrollable Details & Smart Level-Up Cards */}
+        {/* Scrollable Insights & Set Review */}
         <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
-          {/* Smart Progressive Overload Insights */}
           {insights.length > 0 && (
             <div className="space-y-2.5">
               {insights.map((insight) => {
@@ -168,22 +135,22 @@ export function PostWorkoutSummary({
                 return (
                   <div
                     key={insight.exerciseId}
-                    className={`rounded-2xl border p-3.5 ${
+                    className={`rounded-[18px] p-3.5 ${
                       isLevelUp
-                        ? 'border-emerald-400/60 bg-emerald-500/15'
+                        ? 'bg-[#30D158]/14'
                         : isPR
-                          ? 'border-amber-400/50 bg-amber-500/10'
-                          : 'border-sky-500/30 bg-sky-500/10'
+                          ? 'bg-[#FF9F0A]/14'
+                          : 'bg-[#1C1C1E]'
                     }`}
                   >
-                    <div className="flex items-start gap-2.5">
+                    <div className="flex items-start gap-3">
                       <div
-                        className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+                        className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
                           isLevelUp
-                            ? 'bg-emerald-400 text-zinc-950'
+                            ? 'bg-[#30D158] text-black'
                             : isPR
-                              ? 'bg-amber-400 text-zinc-950'
-                              : 'bg-sky-400/20 text-sky-300'
+                              ? 'bg-[#FF9F0A] text-black'
+                              : 'bg-[#0A84FF]/20 text-[#64D2FF]'
                         }`}
                       >
                         {isLevelUp ? (
@@ -195,13 +162,13 @@ export function PostWorkoutSummary({
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-300">
+                        <div className="text-[11px] font-medium text-[#8E8E93]">
                           {insight.exerciseName}
                         </div>
-                        <div className="text-sm font-black text-zinc-50">
+                        <div className="text-[14px] font-semibold text-white">
                           {insight.headline}
                         </div>
-                        <p className="mt-0.5 text-xs text-zinc-200/90">
+                        <p className="mt-0.5 text-[12px] text-[#EBEBF5]/75">
                           {insight.detail}
                         </p>
                       </div>
@@ -212,11 +179,10 @@ export function PostWorkoutSummary({
             </div>
           )}
 
-          {/* Review / Quick-Tweak Working Sets */}
           {session.exercises.length > 0 && session.format !== 'parent' && (
             <div className="space-y-2.5">
-              <div className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-                Working Sets (Tap to add or adjust missed sets)
+              <div className="px-1 text-[12px] font-medium text-[#8E8E93]">
+                Working Sets
               </div>
               {session.exercises.map((exSummary) => {
                 const def = getExercise(exSummary.exerciseId)
@@ -224,49 +190,46 @@ export function PostWorkoutSummary({
                 const step = isSeconds ? 5 : 1
 
                 return (
-                  <div
-                    key={exSummary.exerciseId}
-                    className="rounded-2xl border border-zinc-800 bg-zinc-900/90 p-3.5"
-                  >
+                  <div key={exSummary.exerciseId} className="ios-card p-3.5">
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <div className="text-sm font-extrabold text-zinc-100">
+                        <div className="text-[15px] font-semibold text-white">
                           {def.name}
                         </div>
-                        <div className="text-xs text-zinc-400">
+                        <div className="text-[12px] text-[#8E8E93]">
                           {isBowflexEquipment(def.equipment)
                             ? formatDialWeight(def, exSummary.weight)
-                            : 'Bodyweight / Fixed Station'}
-                          {' • '}
-                          Total: {exSummary.totalValue}
+                            : 'Bodyweight'}
+                          {' · '}
+                          Total {exSummary.totalValue}
                           {isSeconds ? 's' : def.perLegSet ? ' reps/leg' : ' reps'}
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => handleAddQuickSet(exSummary.exerciseId)}
-                        className="flex h-10 items-center gap-1 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 text-xs font-bold text-emerald-300 active:scale-95"
+                        className="flex h-9 items-center gap-1 rounded-full bg-[#30D158]/18 px-3 text-[12px] font-semibold text-[#30D158] active:bg-[#30D158]/30"
                       >
                         <Plus className="h-3.5 w-3.5" /> Set
                       </button>
                     </div>
 
                     {exSummary.sets.length > 0 ? (
-                      <div className="mt-2.5 flex flex-wrap gap-2">
+                      <div className="mt-3 flex flex-wrap gap-2">
                         {exSummary.sets.map((val, idx) => (
                           <div
                             key={`${exSummary.exerciseId}-${idx}`}
-                            className="flex items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs font-bold text-zinc-100"
+                            className="flex items-center gap-1 rounded-full bg-[#2C2C2E] px-2.5 py-1 text-[12px] font-semibold text-white"
                           >
-                            <span className="text-zinc-500">S{idx + 1}</span>
+                            <span className="text-[#8E8E93]">S{idx + 1}</span>
                             <button
                               type="button"
                               onClick={() =>
                                 handleAdjustSet(exSummary.exerciseId, idx, -step)
                               }
-                              className="px-1.5 text-zinc-400 hover:text-zinc-100"
+                              className="px-1.5 text-[#8E8E93] active:text-white"
                             >
-                              -
+                              −
                             </button>
                             <span className="min-w-6 text-center tabular-nums">
                               {val}
@@ -277,7 +240,7 @@ export function PostWorkoutSummary({
                               onClick={() =>
                                 handleAdjustSet(exSummary.exerciseId, idx, step)
                               }
-                              className="px-1.5 text-zinc-400 hover:text-zinc-100"
+                              className="px-1.5 text-[#8E8E93] active:text-white"
                             >
                               +
                             </button>
@@ -287,7 +250,7 @@ export function PostWorkoutSummary({
                               onClick={() =>
                                 handleRemoveSet(exSummary.exerciseId, idx)
                               }
-                              className="ml-0.5 text-zinc-500 hover:text-rose-400"
+                              className="ml-0.5 text-[#8E8E93] active:text-[#FF453A]"
                             >
                               <Trash2 className="h-3 w-3" />
                             </button>
@@ -295,8 +258,8 @@ export function PostWorkoutSummary({
                         ))}
                       </div>
                     ) : (
-                      <p className="mt-2 text-xs text-zinc-500">
-                        No individual sets tapped during timer — tap &quot;+ Set&quot; to log reps &amp; trigger Level-Up tracking!
+                      <p className="mt-2 text-[12px] text-[#8E8E93]">
+                        No sets tapped during the timer — tap + Set to log reps for Level-Up tracking.
                       </p>
                     )}
                   </div>
@@ -307,13 +270,13 @@ export function PostWorkoutSummary({
         </div>
 
         {/* Done Button */}
-        <div className="border-t border-zinc-800 px-4 py-3 safe-bottom">
+        <div className="border-t border-white/[0.08] px-4 py-3 safe-bottom">
           <button
             type="button"
             onClick={onClose}
-            className="btn-duo-emerald flex h-14 w-full items-center justify-center rounded-2xl text-base font-black"
+            className="flex h-[52px] w-full items-center justify-center rounded-[16px] bg-white text-[16px] font-semibold text-black transition active:opacity-75"
           >
-            Awesome — Done
+            Done
           </button>
         </div>
       </div>

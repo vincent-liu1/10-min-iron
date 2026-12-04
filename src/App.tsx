@@ -191,7 +191,7 @@ export default function App() {
     : null
 
   return (
-    <div className="min-h-dvh bg-zinc-950 text-zinc-100">
+    <div className="min-h-dvh bg-black text-white">
       {/* Sticky Header */}
       <Header
         streakStats={streakStats}
@@ -308,13 +308,13 @@ export default function App() {
         )}
       </main>
 
-      {/* iOS Frosted-Glass Bottom Tab Navigation */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-800/80 bg-zinc-950/90 backdrop-blur-xl safe-bottom">
-        <div className="duo-shell safe-x grid grid-cols-3 gap-1.5 pt-2">
+      {/* Native iOS Translucent Bottom Tab Bar */}
+      <nav className="ios-glass fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.08] safe-bottom">
+        <div className="duo-shell safe-x grid grid-cols-3 pt-1.5">
           {(
             [
               { id: 'today', label: 'Today', icon: Dumbbell },
-              { id: 'history', label: 'History & PRs', icon: CalendarCheck2 },
+              { id: 'history', label: 'History', icon: CalendarCheck2 },
               { id: 'settings', label: 'Settings', icon: Settings },
             ] as const
           ).map(({ id, label, icon: Icon }) => {
@@ -324,13 +324,11 @@ export default function App() {
                 key={id}
                 type="button"
                 onClick={() => setActiveTab(id)}
-                className={`flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1.5 text-[11px] font-extrabold transition active:scale-95 ${
-                  active
-                    ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30'
-                    : 'text-zinc-500 hover:text-zinc-300'
+                className={`flex min-h-12 flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-medium transition active:opacity-60 ${
+                  active ? 'text-[#FF9F0A]' : 'text-[#8E8E93]'
                 }`}
               >
-                <Icon className={`h-5 w-5 ${active ? 'stroke-[2.6]' : ''}`} />
+                <Icon className="h-[22px] w-[22px] stroke-[1.9]" />
                 <span>{label}</span>
               </button>
             )

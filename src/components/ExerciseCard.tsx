@@ -38,7 +38,7 @@ interface ExerciseCardProps {
 
 const BENCH_LABELS: Record<NonNullable<ExerciseDefinition['benchRequirement']>, string> = {
   'flat-bench': 'Flat Bench',
-  'incline-bench': 'Incline Bench 30–45°',
+  'incline-bench': 'Incline 30–45°',
   'bench-rear-foot': 'Rear Foot on Bench',
 }
 
@@ -72,36 +72,32 @@ export function ExerciseCard({
       : false
 
   return (
-    <div
-      className={`rounded-2xl border p-4 transition ${
-        isCore
-          ? 'border-zinc-800 bg-zinc-900/90'
-          : 'border-zinc-800/90 bg-zinc-900/70'
-      }`}
-    >
+    <div className="ios-card p-4">
       {/* Header Row */}
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 text-[12px] font-medium">
             <span
-              className={`inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1.5 text-xs font-black ${
-                isCore
-                  ? 'bg-amber-500/20 text-amber-300'
-                  : 'bg-sky-500/20 text-sky-300'
+              className={`font-semibold ${
+                isCore ? 'text-[#FF9F0A]' : 'text-[#64D2FF]'
               }`}
             >
-              {slot}
+              Exercise {slot}
             </span>
-            <span className="rounded-md bg-zinc-800 px-2 py-0.5 text-[11px] font-semibold text-zinc-300">
+            <span className="text-[#48484A]">·</span>
+            <span className="text-[#8E8E93]">
               {EQUIPMENT_SHORT_LABELS[exercise.equipment]}
             </span>
             {exercise.benchRequirement && (
-              <span className="rounded-md bg-zinc-800/80 px-2 py-0.5 text-[11px] font-medium text-zinc-400">
-                {BENCH_LABELS[exercise.benchRequirement]}
-              </span>
+              <>
+                <span className="text-[#48484A]">·</span>
+                <span className="text-[#8E8E93]">
+                  {BENCH_LABELS[exercise.benchRequirement]}
+                </span>
+              </>
             )}
           </div>
-          <h3 className="mt-1.5 text-lg font-extrabold tracking-tight text-zinc-50 leading-snug">
+          <h3 className="font-display mt-1 text-[18px] font-semibold tracking-tight text-white leading-snug">
             {exercise.name}
           </h3>
         </div>
@@ -109,29 +105,29 @@ export function ExerciseCard({
         <button
           type="button"
           onClick={onOpenSwap}
-          className="btn-duo-surface flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-zinc-700/80 bg-zinc-800/90 px-3 text-xs font-extrabold text-zinc-200 hover:bg-zinc-700"
+          className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#2C2C2E] px-3 text-[12px] font-semibold text-white/90 transition active:bg-[#3A3A3C]"
         >
-          <ArrowLeftRight className="h-3.5 w-3.5" />
+          <ArrowLeftRight className="h-3.5 w-3.5 text-[#8E8E93]" />
           <span>Swap</span>
         </button>
       </div>
 
       {/* Level-Up Suggestion Banner */}
       {levelUpSuggestion && (
-        <div className="mt-3 flex items-start justify-between gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2">
+        <div className="mt-3 flex items-start justify-between gap-2 rounded-[14px] bg-[#30D158]/12 px-3 py-2.5">
           <div className="flex items-start gap-2">
             {levelUpSuggestion.atMaxDial ? (
-              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#30D158]" />
             ) : (
-              <TrendingUp className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+              <TrendingUp className="mt-0.5 h-4 w-4 shrink-0 text-[#30D158]" />
             )}
-            <div className="text-xs">
-              <p className="font-bold text-emerald-300">
+            <div className="text-[12px] leading-snug">
+              <p className="font-semibold text-[#30D158]">
                 {levelUpSuggestion.atMaxDial
-                  ? 'Max Dial Mastered — Push Tempo / +1 Set'
-                  : `Auto-Leveled Up: ${formatDialWeight(exercise, levelUpSuggestion.previousWeight)} → ${formatDialWeight(exercise, levelUpSuggestion.suggestedWeight)}`}
+                  ? 'Max Dial Mastered — Push Tempo or +1 Set'
+                  : `Leveled Up: ${formatDialWeight(exercise, levelUpSuggestion.previousWeight)} → ${formatDialWeight(exercise, levelUpSuggestion.suggestedWeight)}`}
               </p>
-              <p className="text-emerald-200/80">{levelUpSuggestion.reason}</p>
+              <p className="mt-0.5 text-[#30D158]/80">{levelUpSuggestion.reason}</p>
             </div>
           </div>
           {onDismissLevelUp && (
@@ -139,7 +135,7 @@ export function ExerciseCard({
               type="button"
               onClick={onDismissLevelUp}
               aria-label="Dismiss level-up badge"
-              className="rounded-lg p-1 text-emerald-300/70 hover:bg-emerald-500/20 hover:text-emerald-200"
+              className="rounded-full p-1 text-[#30D158]/70 active:bg-[#30D158]/20"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -147,65 +143,53 @@ export function ExerciseCard({
         </div>
       )}
 
-      {/* Bowflex Dial Weight Stepper */}
+      {/* Apple-Style Bowflex Dial Weight Stepper */}
       {usesBowflex && weight !== undefined && (
-        <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-950/90 p-2">
+        <div className="mt-3.5 flex items-center justify-between gap-3 rounded-[16px] bg-[#2C2C2E] px-2.5 py-2">
           <button
             type="button"
             disabled={atMin}
-            onClick={() => {
-              navigator.vibrate?.(10)
-              onStepWeight(-1)
-            }}
+            onClick={() => onStepWeight(-1)}
             aria-label={`Decrease ${exercise.name} dial weight`}
-            className="btn-duo-surface flex h-12 w-14 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-800 text-zinc-100 disabled:opacity-30 hover:bg-zinc-700"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.1] text-white transition active:bg-white/[0.2] disabled:opacity-25"
           >
-            <Minus className="h-5 w-5 stroke-[2.75]" />
+            <Minus className="h-5 w-5 stroke-[2.2]" />
           </button>
 
           <div className="flex-1 text-center">
-            <div className="text-xl font-black tracking-tight text-amber-300 tabular-nums">
+            <div className="font-rounded text-[21px] font-bold tracking-tight text-white tabular-nums">
               {formatDialWeight(exercise, weight)}
             </div>
-            {exercise.equipment === 'bowflex-552' && !exercise.singleDumbbell && (
-              <div className="text-[11px] font-semibold text-zinc-400 tabular-nums">
-                Dial both DBs to {weight} • {totalLoad} lbs total
-              </div>
-            )}
-            {exercise.equipment === 'bowflex-2080' && (
-              <div className="text-[11px] font-semibold text-zinc-400">
-                2080 Barbell Dial Setting
-              </div>
-            )}
-            {exercise.equipment === 'bowflex-840' && (
-              <div className="text-[11px] font-semibold text-zinc-400">
-                840 Kettlebell Dial Setting
-              </div>
-            )}
+            <div className="text-[11px] font-medium text-[#8E8E93] tabular-nums">
+              {exercise.equipment === 'bowflex-552' && !exercise.singleDumbbell
+                ? `Dial both to ${weight} · ${totalLoad} lbs total`
+                : exercise.equipment === 'bowflex-2080'
+                  ? '2080 Barbell Dial'
+                  : exercise.equipment === 'bowflex-840'
+                    ? '840 Kettlebell Dial'
+                    : 'Single 552 Dumbbell'}
+            </div>
           </div>
 
           <button
             type="button"
             disabled={atMax}
-            onClick={() => {
-              navigator.vibrate?.(10)
-              onStepWeight(1)
-            }}
+            onClick={() => onStepWeight(1)}
             aria-label={`Increase ${exercise.name} dial weight`}
-            className="btn-duo-amber flex h-12 w-14 items-center justify-center rounded-xl disabled:opacity-30"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-[#FF9F0A] text-black transition active:opacity-75 disabled:opacity-25"
           >
-            <Plus className="h-5 w-5 stroke-[2.75]" />
+            <Plus className="h-5 w-5 stroke-[2.4]" />
           </button>
         </div>
       )}
 
-      {/* Wednesday Abs 1-Tap Quick Swap */}
+      {/* Wednesday Abs iOS Segmented Quick Swap */}
       {showWednesdayAbsQuickSwap && onQuickSwapExercise && (
-        <div className="mt-3">
-          <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+        <div className="mt-3.5">
+          <div className="mb-1.5 text-[11px] font-medium text-[#8E8E93]">
             Quick Swap Abs
           </div>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-3 gap-1 rounded-[12px] bg-[#2C2C2E] p-1">
             {WEDNESDAY_ABS_QUICK_SWAPS.map((absId) => {
               const absDef = getExercise(absId)
               const active = absId === exercise.id
@@ -214,10 +198,10 @@ export function ExerciseCard({
                   key={absId}
                   type="button"
                   onClick={() => onQuickSwapExercise(absId)}
-                  className={`min-h-12 rounded-xl border px-2 py-1.5 text-xs font-bold leading-tight transition active:scale-95 ${
+                  className={`min-h-10 rounded-[9px] px-1.5 py-1 text-[11px] font-semibold leading-tight transition ${
                     active
-                      ? 'border-sky-400 bg-sky-500/20 text-sky-100'
-                      : 'border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                      ? 'bg-[#48484A] text-white'
+                      : 'text-[#8E8E93] active:text-white'
                   }`}
                 >
                   {absDef.shortName}
@@ -228,29 +212,29 @@ export function ExerciseCard({
         </div>
       )}
 
-      {/* Form & Hold Cues */}
+      {/* Subtle Form & Hold Cues */}
       <div className="mt-3 flex flex-wrap gap-1.5">
         {exercise.cues.map((cue) => (
           <span
             key={cue}
-            className="rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1 text-xs font-medium text-zinc-300"
+            className="rounded-full bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-[#EBEBF5]/80"
           >
             {cue}
           </span>
         ))}
       </div>
 
-      {/* Last Session Stats */}
-      <div className="mt-3 flex items-center justify-between border-t border-zinc-800/80 pt-2.5 text-xs text-zinc-400">
+      {/* Hairline Footer: Last Session Stats */}
+      <div className="mt-3.5 flex items-center justify-between border-t border-white/[0.08] pt-2.5 text-[12px] text-[#8E8E93]">
         {lastSummary ? (
           <>
-            <span className="font-semibold text-zinc-300">
+            <span className="font-medium text-[#EBEBF5]/85">
               Last:{' '}
               {lastSummary.summary.sets.length > 0
                 ? `${lastSummary.summary.sets.join(', ')}${exercise.trackingUnit === 'seconds' ? 's' : ''}`
                 : `${lastSummary.summary.totalValue}${exercise.trackingUnit === 'seconds' ? 's' : ' reps'}`}
             </span>
-            <span className="tabular-nums text-zinc-400">
+            <span className="tabular-nums">
               {usesBowflex
                 ? formatDialWeight(exercise, lastSummary.summary.weight)
                 : `${lastSummary.summary.totalValue}${exercise.trackingUnit === 'seconds' ? 's total' : ' total'}`}
@@ -262,7 +246,7 @@ export function ExerciseCard({
             {exercise.trackingUnit === 'seconds'
               ? 's / set'
               : exercise.perLegSet
-                ? ' reps/leg per set'
+                ? ' reps per leg / set'
                 : ' reps / set'}
           </span>
         )}

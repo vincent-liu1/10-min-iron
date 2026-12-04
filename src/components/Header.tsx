@@ -1,4 +1,4 @@
-import { Bike, Dumbbell, Flame, Sparkles, Volume2, VolumeX } from 'lucide-react'
+import { Bike, Flame, Volume2, VolumeX } from 'lucide-react'
 import { unlockAudio } from '../utils/audio'
 import type { StreakStats } from '../utils/overload'
 
@@ -18,58 +18,34 @@ export function Header({
   const { currentWeek, weeklyStreak } = streakStats
 
   return (
-    <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/90 backdrop-blur-xl safe-top">
-      <div className="duo-shell safe-x flex items-center justify-between gap-2 py-2">
-        {/* Left: Brand + Duo-style Streak & Core Pills */}
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-amber-400 to-amber-600 text-zinc-950 shadow-[0_3px_0_#92400e]">
-            <Dumbbell className="h-5 w-5 stroke-[2.6]" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="truncate text-[15px] font-black tracking-tight text-zinc-50 leading-none">
-              10-Min Iron
-            </h1>
-            <div className="mt-1 flex items-center gap-1.5">
-              {/* Duo-style Weekly Core Pill */}
-              <span
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-black tabular-nums ${
-                  currentWeek.wonWeek
-                    ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
-                    : 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30'
-                }`}
-              >
-                {currentWeek.coreCount}/{currentWeek.coreTarget} Core
-              </span>
-
-              {/* Duo-style Streak Flame */}
-              <span
-                title="Consecutive weeks hitting all Core days"
-                className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-black tabular-nums ${
-                  weeklyStreak > 0
-                    ? 'bg-orange-500/20 text-orange-300 ring-1 ring-orange-500/35'
-                    : 'bg-zinc-900 text-zinc-500 ring-1 ring-zinc-800'
-                }`}
-              >
-                <Flame
-                  className={`h-3 w-3 ${
-                    weeklyStreak > 0
-                      ? 'fill-orange-400 text-orange-400'
-                      : 'text-zinc-500'
-                  }`}
-                />
+    <header className="ios-glass sticky top-0 z-30 border-b border-white/[0.08] safe-top">
+      <div className="duo-shell safe-x flex items-center justify-between gap-3 py-2.5">
+        {/* Left: Apple-clean title & status line */}
+        <div className="min-w-0">
+          <h1 className="font-display truncate text-[20px] font-bold tracking-tight text-white leading-tight">
+            10-Min Iron
+          </h1>
+          <div className="mt-0.5 flex items-center gap-2 text-[12px] font-medium tabular-nums">
+            <span
+              className={
+                currentWeek.wonWeek ? 'text-[#30D158]' : 'text-[#FF9F0A]'
+              }
+            >
+              {currentWeek.coreCount}/{currentWeek.coreTarget} Core
+            </span>
+            {weeklyStreak > 0 && (
+              <span className="inline-flex items-center gap-0.5 text-[#FF9F0A]">
+                <Flame className="h-3 w-3 fill-[#FF9F0A]" />
                 {weeklyStreak}w
               </span>
-
-              {currentWeek.bonusCount > 0 && (
-                <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-black text-sky-300 tabular-nums">
-                  <Sparkles className="h-2.5 w-2.5" />+{currentWeek.bonusCount}
-                </span>
-              )}
-            </div>
+            )}
+            {currentWeek.bonusCount > 0 && (
+              <span className="text-[#64D2FF]">+{currentWeek.bonusCount} Bonus</span>
+            )}
           </div>
         </div>
 
-        {/* Right: Quick Bike + Mute */}
+        {/* Right: Minimal iOS utility pills */}
         <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
@@ -78,9 +54,9 @@ export function Header({
               onQuickLaunchBike()
             }}
             aria-label="Quick launch Stationary Bike"
-            className="btn-duo-surface flex h-11 items-center gap-1.5 rounded-2xl border border-sky-500/35 bg-sky-500/15 px-3 text-xs font-black text-sky-200 hover:bg-sky-500/25"
+            className="flex h-10 items-center gap-1.5 rounded-full bg-[#1C1C1E] px-3.5 text-[13px] font-semibold text-[#64D2FF] transition active:bg-[#2C2C2E]"
           >
-            <Bike className="h-4 w-4 text-sky-300" />
+            <Bike className="h-4 w-4" />
             <span>Bike</span>
           </button>
 
@@ -91,13 +67,11 @@ export function Header({
               onToggleMute()
             }}
             aria-label={muted ? 'Unmute timer audio' : 'Mute timer audio'}
-            className={`btn-duo-surface flex h-11 w-11 items-center justify-center rounded-2xl border ${
-              muted
-                ? 'border-zinc-700 bg-zinc-900 text-zinc-400'
-                : 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+            className={`flex h-10 w-10 items-center justify-center rounded-full bg-[#1C1C1E] transition active:bg-[#2C2C2E] ${
+              muted ? 'text-[#8E8E93]' : 'text-[#30D158]'
             }`}
           >
-            {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+            {muted ? <VolumeX className="h-[18px] w-[18px]" /> : <Volume2 className="h-[18px] w-[18px]" />}
           </button>
         </div>
       </div>

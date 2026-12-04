@@ -2,12 +2,8 @@ import {
   AlertTriangle,
   Bike,
   CheckCircle2,
-  Clock,
-  Dumbbell,
-  Flame,
   Moon,
   Play,
-  ShieldCheck,
   SlidersHorizontal,
   Timer,
   Volume2,
@@ -123,64 +119,43 @@ export function TodayView({
   const showFloatingStartDock = isCore || isBikeDay || optionalMode === 'timer'
 
   const dayHeaderCard = (
-    <div
-      className={`rounded-2xl border p-3.5 ${
-        isCore
-          ? 'border-amber-500/35 bg-gradient-to-br from-amber-500/15 via-zinc-900 to-zinc-900'
-          : 'border-sky-500/30 bg-gradient-to-br from-sky-500/15 via-zinc-900 to-zinc-900'
-      }`}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wide ${
-              isCore
-                ? 'bg-amber-500/20 text-amber-300'
-                : 'bg-sky-500/20 text-sky-300'
-            }`}
-          >
-            {isCore ? (
-              <>
-                <Dumbbell className="h-3.5 w-3.5" /> Core Weighted Day
-              </>
-            ) : (
-              <>
-                <ShieldCheck className="h-3.5 w-3.5" /> Optional • Kid-Safe
-              </>
-            )}
+    <div className="ios-card p-4">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-[12px] font-semibold">
+          <span className={isCore ? 'text-[#FF9F0A]' : 'text-[#64D2FF]'}>
+            {isCore ? 'Core Weighted' : 'Optional · Kid-Safe'}
           </span>
-          <span className="rounded-full bg-zinc-800 px-2.5 py-0.5 text-[11px] font-bold text-zinc-300">
-            {dayConfig.scheduleTag}
-          </span>
+          <span className="text-[#48484A]">·</span>
+          <span className="text-[#8E8E93]">{dayConfig.scheduleTag}</span>
         </div>
 
         {selectedDay !== todayDay && (
           <button
             type="button"
             onClick={onJumpToToday}
-            className="rounded-lg border border-zinc-700 bg-zinc-800/80 px-2.5 py-1 text-xs font-bold text-zinc-200 active:scale-95"
+            className="text-[13px] font-semibold text-[#0A84FF] active:opacity-60"
           >
-            Back to Today
+            Today
           </button>
         )}
       </div>
 
-      <h2 className="mt-2 text-xl font-black tracking-tight text-zinc-50 sm:text-2xl">
-        {dayConfig.label} — {dayConfig.title}
+      <h2 className="font-display mt-1 text-[26px] font-bold tracking-tight text-white leading-tight">
+        {dayConfig.label} · {dayConfig.title}
       </h2>
-      <p className="mt-0.5 text-xs text-zinc-400">
+      <p className="mt-1 text-[13px] text-[#8E8E93]">
         {isCore
-          ? '10-Min Session (2:00 Ramp-Up + 8:00 Work) • Counts toward Weekly Core Goal'
-          : 'Zero loose weights • Adds a Bonus badge • Skipping never breaks your streak'}
+          ? '2:00 ramp-up + 8:00 working block · Counts toward weekly goal'
+          : 'Zero loose weights · Adds a bonus day · Streak-safe if skipped'}
       </p>
 
       {loggedTodayForSlot && (
-        <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-200">
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+        <div className="mt-3 flex items-center gap-2 rounded-[12px] bg-[#30D158]/12 px-3 py-2 text-[12px] font-medium text-[#30D158]">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>
             {loggedTodayForSlot.sessionKind === 'rest'
               ? 'Logged as Rest Day today.'
-              : `Completed today (${loggedTodayForSlot.title})! You can still run another set anytime.`}
+              : `Logged today (${loggedTodayForSlot.title}).`}
           </span>
         </div>
       )}
@@ -196,88 +171,85 @@ export function TodayView({
       {/* ==================== THURSDAY BIKE & CORE / REST ==================== */}
       {isBikeDay ? (
         <div className="duo-book-grid">
-          {/* Left Pane (Unfolded): Day Banner + Bike Picker + Unfolded Launch Button */}
+          {/* Left Pane */}
           <div className="space-y-3.5">
             {dayHeaderCard}
 
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/90 p-4">
+            <div className="ios-card p-4">
               <div className="mb-3 flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Bike className="h-5 w-5 text-sky-400" />
-                  <h3 className="text-base font-extrabold text-zinc-50">
+                  <Bike className="h-4 w-4 text-[#64D2FF]" />
+                  <h3 className="text-[15px] font-semibold text-white">
                     10-Min Stationary Bike
                   </h3>
                 </div>
-                <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-bold text-sky-300">
-                  Streak-Safe Bonus
+                <span className="text-[12px] font-medium text-[#8E8E93]">
+                  Bonus
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              {/* Native iOS Segmented Control */}
+              <div className="grid grid-cols-2 gap-1 rounded-[12px] bg-[#2C2C2E] p-1">
                 <button
                   type="button"
                   onClick={() => setBikeMode('hiit')}
-                  className={`btn-duo-surface flex min-h-14 flex-col items-start justify-center rounded-xl border p-3 text-left ${
+                  className={`min-h-11 rounded-[9px] px-3 py-1.5 text-[13px] font-semibold transition ${
                     bikeMode === 'hiit'
-                      ? 'border-sky-400 bg-sky-500/20 text-sky-50'
-                      : 'border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:border-zinc-700'
+                      ? 'bg-[#48484A] text-white'
+                      : 'text-[#8E8E93]'
                   }`}
                 >
-                  <span className="text-sm font-black">10-Min HIIT</span>
-                  <span className="mt-0.5 text-[11px] text-zinc-300/80">
-                    6× (20s sprint / 40s easy)
-                  </span>
+                  10-Min HIIT
                 </button>
-
                 <button
                   type="button"
                   onClick={() => setBikeMode('steady')}
-                  className={`btn-duo-surface flex min-h-14 flex-col items-start justify-center rounded-xl border p-3 text-left ${
+                  className={`min-h-11 rounded-[9px] px-3 py-1.5 text-[13px] font-semibold transition ${
                     bikeMode === 'steady'
-                      ? 'border-sky-400 bg-sky-500/20 text-sky-50'
-                      : 'border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:border-zinc-700'
+                      ? 'bg-[#48484A] text-white'
+                      : 'text-[#8E8E93]'
                   }`}
                 >
-                  <span className="text-sm font-black">Steady Spin</span>
-                  <span className="mt-0.5 text-[11px] text-zinc-300/80">
-                    10:00 smooth Zone 2 ride
-                  </span>
+                  Steady Spin
                 </button>
               </div>
 
-              {bikeMode === 'hiit' && (
-                <div className="mt-3 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3">
-                  <div className="flex items-center justify-between text-[11px] font-bold text-zinc-400">
-                    <span>2:00 Warm</span>
-                    <span className="text-amber-300">6× 20s / 40s</span>
+              {bikeMode === 'hiit' ? (
+                <div className="mt-3 rounded-[14px] bg-[#2C2C2E]/70 p-3">
+                  <div className="flex items-center justify-between text-[11px] font-medium text-[#8E8E93]">
+                    <span>2:00 Warm-Up</span>
+                    <span className="text-[#FF9F0A]">6× 20s Sprint / 40s Easy</span>
                     <span>2:00 Cool</span>
                   </div>
-                  <div className="mt-2 flex h-2.5 gap-0.5 overflow-hidden rounded-full">
-                    <div className="w-[20%] bg-sky-500/60" />
+                  <div className="mt-2 flex h-2 gap-0.5 overflow-hidden rounded-full">
+                    <div className="w-[20%] bg-[#64D2FF]/70" />
                     {Array.from({ length: 6 }).map((_, idx) => (
                       <div key={idx} className="flex w-[10%] gap-0.5">
-                        <div className="w-1/3 bg-amber-400" />
-                        <div className="w-2/3 bg-emerald-500/50" />
+                        <div className="w-1/3 bg-[#FF9F0A]" />
+                        <div className="w-2/3 bg-[#30D158]/60" />
                       </div>
                     ))}
-                    <div className="w-[20%] bg-indigo-400/60" />
+                    <div className="w-[20%] bg-[#0A84FF]/70" />
                   </div>
                 </div>
+              ) : (
+                <p className="mt-3 text-[13px] text-[#8E8E93]">
+                  10:00 smooth Zone 2 spin at conversational cadence.
+                </p>
               )}
 
-              {/* Unfolded Inline Primary Launch Button */}
+              {/* Unfolded Inline Primary CTA */}
               <button
                 type="button"
                 onClick={() => {
                   unlockAudio()
-                  navigator.vibrate?.(15)
                   onStartBike(bikeMode, includeAbsFinisher ? selectedFinisher : undefined)
                 }}
-                className="btn-duo-sky mt-4 hidden h-14 w-full items-center justify-center gap-2 rounded-2xl px-5 text-base font-black md:flex"
+                className="mt-4 hidden h-[52px] w-full items-center justify-center gap-2 rounded-[16px] bg-[#0A84FF] px-5 text-[16px] font-semibold text-white transition active:opacity-75 md:flex"
               >
-                <Play className="h-5 w-5 fill-current" />
+                <Play className="h-4 w-4 fill-current" />
                 <span>
-                  Start {bikeMode === 'hiit' ? '10-Min Bike HIIT' : '10-Min Steady Spin'}
+                  Start {bikeMode === 'hiit' ? '10-Min Bike HIIT' : 'Steady Spin'}
                 </span>
               </button>
 
@@ -288,50 +260,50 @@ export function TodayView({
                     unlockAudio()
                     onStartStandaloneAbsFinisher(selectedFinisher)
                   }}
-                  className="btn-duo-surface flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-800/80 px-3 text-xs font-extrabold text-zinc-200"
+                  className="flex min-h-11 items-center justify-center gap-1.5 rounded-[12px] bg-[#2C2C2E] px-3 text-[13px] font-semibold text-white transition active:bg-[#3A3A3C]"
                 >
-                  <Timer className="h-4 w-4 text-sky-400" />
+                  <Timer className="h-4 w-4 text-[#64D2FF]" />
                   <span>2-Min Abs Only</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={onMarkRestDay}
-                  className="btn-duo-surface flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-xs font-extrabold text-zinc-300 hover:bg-zinc-800"
+                  className="flex min-h-11 items-center justify-center gap-1.5 rounded-[12px] bg-[#2C2C2E] px-3 text-[13px] font-semibold text-[#EBEBF5]/85 transition active:bg-[#3A3A3C]"
                 >
-                  <Moon className="h-4 w-4 text-indigo-300" />
-                  <span>Mark as Rest Day</span>
+                  <Moon className="h-4 w-4 text-[#8E8E93]" />
+                  <span>Mark Rest Day</span>
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Right Pane (Unfolded): 2-Min Abs Finisher & Parent Mode Abs */}
+          {/* Right Pane */}
           <div className="space-y-3.5">
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/90 p-4">
+            <div className="ios-card p-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-sm font-extrabold text-zinc-100">
-                    Optional 2-Min Abs Finisher
+                  <div className="text-[15px] font-semibold text-white">
+                    2-Min Abs Finisher
                   </div>
-                  <div className="text-xs text-zinc-400">
-                    1-tap launch right after your ride
+                  <div className="text-[12px] text-[#8E8E93]">
+                    Optional quick launch after your ride
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIncludeAbsFinisher((v) => !v)}
-                  className={`h-9 rounded-lg border px-3 text-xs font-bold transition ${
+                  className={`h-8 rounded-full px-3 text-[12px] font-semibold transition ${
                     includeAbsFinisher
-                      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                      : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                      ? 'bg-[#30D158]/20 text-[#30D158]'
+                      : 'bg-[#2C2C2E] text-[#8E8E93]'
                   }`}
                 >
-                  {includeAbsFinisher ? 'Included' : 'Off'}
+                  {includeAbsFinisher ? 'On' : 'Off'}
                 </button>
               </div>
 
-              <div className="mt-3 grid grid-cols-3 gap-1.5">
+              <div className="mt-3 grid grid-cols-3 gap-1 rounded-[12px] bg-[#2C2C2E] p-1">
                 {THURSDAY_ABS_FINISHERS.map((finisher) => {
                   const active = selectedFinisher === finisher.id
                   return (
@@ -339,10 +311,8 @@ export function TodayView({
                       key={finisher.id}
                       type="button"
                       onClick={() => onSelectAbsFinisher(finisher.id)}
-                      className={`min-h-12 rounded-xl border px-2 py-1.5 text-xs font-bold leading-tight transition active:scale-95 ${
-                        active
-                          ? 'border-sky-400 bg-sky-500/20 text-sky-100'
-                          : 'border-zinc-800 bg-zinc-950 text-zinc-400'
+                      className={`min-h-10 rounded-[9px] px-1.5 py-1 text-[11px] font-semibold leading-tight transition ${
+                        active ? 'bg-[#48484A] text-white' : 'text-[#8E8E93]'
                       }`}
                     >
                       {finisher.label}
@@ -352,21 +322,21 @@ export function TodayView({
               </div>
             </div>
 
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-3.5">
+            <div className="ios-card p-4">
               <button
                 type="button"
                 onClick={() => setShowThursdayParentAbs((v) => !v)}
-                className="flex min-h-11 w-full items-center justify-between px-1 text-left"
+                className="flex min-h-10 w-full items-center justify-between text-left"
               >
                 <div>
-                  <div className="text-sm font-extrabold text-zinc-100">
-                    Parent Mode: Chip Away at Core
+                  <div className="text-[15px] font-semibold text-white">
+                    Parent Mode Core
                   </div>
-                  <div className="text-xs text-zinc-400">
-                    Tap Dead Bugs or Plank seconds anytime today
+                  <div className="text-[12px] text-[#8E8E93]">
+                    Chip away at Dead Bugs or Plank without a timer
                   </div>
                 </div>
-                <span className="rounded-lg bg-zinc-800 px-2.5 py-1 text-xs font-bold text-sky-300">
+                <span className="text-[13px] font-semibold text-[#0A84FF]">
                   {showThursdayParentAbs ? 'Hide' : 'Open'}
                 </span>
               </button>
@@ -390,55 +360,46 @@ export function TodayView({
       ) : isCore ? (
         /* ==================== CORE WEIGHTED DAYS (FRI–MON) ==================== */
         <div className="duo-book-grid">
-          {/* Left Pane (Unfolded): Day Banner + Pre-Set Dials + Format + Start CTA */}
+          {/* Left Pane */}
           <div className="space-y-3.5">
             {dayHeaderCard}
 
-            {/* Pre-Set Your Dials Checklist Card */}
-            <div
-              className={`rounded-2xl border p-3.5 ${
-                dialConflict
-                  ? 'border-amber-500/60 bg-amber-500/10'
-                  : 'border-emerald-500/30 bg-zinc-900/90'
-              }`}
-            >
+            {/* Pre-Set Your Dials */}
+            <div className="ios-card p-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <SlidersHorizontal
                     className={`h-4 w-4 ${
-                      dialConflict ? 'text-amber-400' : 'text-emerald-400'
+                      dialConflict ? 'text-[#FF9F0A]' : 'text-[#30D158]'
                     }`}
                   />
-                  <h3 className="text-xs font-black uppercase tracking-wider text-zinc-100">
+                  <h3 className="text-[14px] font-semibold text-white">
                     Pre-Set Your Dials
                   </h3>
                 </div>
                 {dialConflict ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
-                    <AlertTriangle className="h-3 w-3" /> Dial Conflict
+                  <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#FF9F0A]">
+                    <AlertTriangle className="h-3.5 w-3.5" /> Re-Dial Needed
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
-                    <CheckCircle2 className="h-3 w-3" /> Zero Re-Dial
+                  <span className="text-[12px] font-medium text-[#30D158]">
+                    Zero Re-Dial
                   </span>
                 )}
               </div>
 
               {dialChecklistItems.length > 0 ? (
-                <div className="mt-2.5 grid grid-cols-2 gap-2">
+                <div className="mt-3 grid grid-cols-2 gap-2.5">
                   {dialChecklistItems.map(({ slot, ex, weight }) => {
                     const prefix = isBowflexEquipment(ex.equipment)
                       ? getEquipmentDialPrefix(ex.equipment)
                       : EQUIPMENT_SHORT_LABELS[ex.equipment]
                     return (
-                      <div
-                        key={slot}
-                        className="rounded-xl border border-zinc-800 bg-zinc-950/85 px-3 py-2"
-                      >
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                          {slot} • {prefix}
+                      <div key={slot} className="ios-well px-3 py-2.5">
+                        <div className="text-[11px] font-medium text-[#8E8E93]">
+                          {slot} · {prefix}
                         </div>
-                        <div className="mt-0.5 text-base font-black text-amber-300 tabular-nums">
+                        <div className="font-rounded mt-0.5 text-[17px] font-bold text-white tabular-nums">
                           {formatDialWeight(ex, weight)}
                         </div>
                       </div>
@@ -446,88 +407,79 @@ export function TodayView({
                   })}
                 </div>
               ) : (
-                <p className="mt-2 text-xs text-zinc-400">
-                  Both exercises use bodyweight/fixed stations — no dials needed.
+                <p className="mt-2 text-[12px] text-[#8E8E93]">
+                  Bodyweight &amp; fixed-station moves — no dials needed.
                 </p>
               )}
 
               {dialConflict && (
-                <p className="mt-2 text-xs text-amber-200">
-                  Both exercises use <strong>{EQUIPMENT_SHORT_LABELS[exerciseA.equipment]}</strong>. Swap one slot to keep zero mid-workout re-dialing.
+                <p className="mt-2.5 text-[12px] text-[#FF9F0A]">
+                  Both slots use {EQUIPMENT_SHORT_LABELS[exerciseA.equipment]}. Swap one to avoid mid-workout re-dialing.
                 </p>
               )}
             </div>
 
-            {/* Workout Format Selector */}
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/90 p-3.5">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-                  Working Block Format (8:00)
+            {/* Working Format (Native iOS Segmented Control) */}
+            <div className="ios-card p-4">
+              <div className="mb-2.5 flex items-center justify-between">
+                <span className="text-[14px] font-semibold text-white">
+                  Working Block
                 </span>
-                <span className="text-[11px] font-semibold text-zinc-500">
-                  + 2:00 Ramp-Up
+                <span className="text-[12px] text-[#8E8E93]">
+                  8:00 · +2:00 Ramp-Up
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-1 rounded-[12px] bg-[#2C2C2E] p-1">
                 <button
                   type="button"
                   onClick={() => onSetFormat('emom')}
-                  className={`btn-duo-surface flex min-h-14 flex-col items-start justify-center rounded-xl border px-3 py-2 text-left ${
+                  className={`min-h-11 rounded-[9px] px-3 py-1.5 text-center transition ${
                     dayConfig.defaultFormat === 'emom'
-                      ? 'border-amber-400 bg-amber-500/20 text-amber-50'
-                      : 'border-zinc-800 bg-zinc-950/70 text-zinc-400'
+                      ? 'bg-[#48484A] text-white'
+                      : 'text-[#8E8E93]'
                   }`}
                 >
-                  <span className="flex items-center gap-1.5 text-sm font-black">
-                    <Clock className="h-4 w-4" /> EMOM
-                  </span>
-                  <span className="mt-0.5 text-[11px] opacity-80">
-                    Odd min A • Even min B
-                  </span>
+                  <div className="text-[13px] font-semibold">EMOM</div>
+                  <div className="text-[10px] opacity-75">A odd · B even</div>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => onSetFormat('density')}
-                  className={`btn-duo-surface flex min-h-14 flex-col items-start justify-center rounded-xl border px-3 py-2 text-left ${
+                  className={`min-h-11 rounded-[9px] px-3 py-1.5 text-center transition ${
                     dayConfig.defaultFormat === 'density'
-                      ? 'border-amber-400 bg-amber-500/20 text-amber-50'
-                      : 'border-zinc-800 bg-zinc-950/70 text-zinc-400'
+                      ? 'bg-[#48484A] text-white'
+                      : 'text-[#8E8E93]'
                   }`}
                 >
-                  <span className="flex items-center gap-1.5 text-sm font-black">
-                    <Flame className="h-4 w-4" /> Density
-                  </span>
-                  <span className="mt-0.5 text-[11px] opacity-80">
-                    8m clock + {state.settings.restTimerSeconds}s rest
-                  </span>
+                  <div className="text-[13px] font-semibold">Density</div>
+                  <div className="text-[10px] opacity-75">
+                    +{state.settings.restTimerSeconds}s rest tap
+                  </div>
                 </button>
               </div>
             </div>
 
-            {/* Unfolded Duo Inline Launch Button (visible above the fold on 890x626!) */}
+            {/* Unfolded Inline Start Button */}
             <button
               type="button"
               onClick={() => {
                 unlockAudio()
-                navigator.vibrate?.(15)
                 onStartStrengthTimer({
                   durationMinutes: 10,
                   includeRampUp: true,
                   format: dayConfig.defaultFormat,
                 })
               }}
-              className="btn-duo-amber hidden h-14 w-full items-center justify-center gap-2.5 rounded-2xl px-5 text-base font-black tracking-tight md:flex"
+              className="hidden h-[54px] w-full items-center justify-center gap-2 rounded-[16px] bg-[#FF9F0A] px-5 text-[16px] font-semibold text-black transition active:opacity-75 md:flex"
             >
-              <Play className="h-5 w-5 fill-current" />
-              <span>
-                Start 10-Min {dayConfig.title} ({dayConfig.defaultFormat.toUpperCase()})
-              </span>
+              <Play className="h-4 w-4 fill-current" />
+              <span>Start 10-Min Workout</span>
             </button>
           </div>
 
-          {/* Right Pane (Unfolded): Exercise Cards A & B */}
+          {/* Right Pane */}
           <div className="space-y-3.5">
             <ExerciseCard
               slot="A"
@@ -558,18 +510,18 @@ export function TodayView({
             />
 
             {selectedDay === 0 && exerciseB.id === 'chest-supported-incline-db-row' && (
-              <div className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/70 px-3.5 py-3 text-xs text-zinc-300">
+              <div className="ios-card flex items-center justify-between gap-3 px-4 py-3 text-[12px] text-[#8E8E93]">
                 <span>
                   Flat-only bench or skipping Tuesday? Quick-swap B to{' '}
-                  <strong className="text-zinc-100">Chin-Ups</strong> or{' '}
-                  <strong className="text-zinc-100">Pull-Ups</strong>.
+                  <strong className="font-semibold text-white">Chin-Ups</strong> or{' '}
+                  <strong className="font-semibold text-white">Pull-Ups</strong>.
                 </span>
                 <button
                   type="button"
                   onClick={() => onOpenSwap('B')}
-                  className="shrink-0 rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-bold text-amber-300 active:scale-95"
+                  className="shrink-0 text-[13px] font-semibold text-[#FF9F0A] active:opacity-60"
                 >
-                  Options
+                  Swap
                 </button>
               </div>
             )}
@@ -578,32 +530,33 @@ export function TodayView({
       ) : (
         /* ==================== OPTIONAL CALISTHENICS DAYS (TUE–WED) ==================== */
         <div className="duo-book-grid">
-          {/* Left Pane (Unfolded): Day Header + Mode Switcher + Exercise Cards */}
+          {/* Left Pane */}
           <div className="space-y-3.5">
             {dayHeaderCard}
 
-            <div className="grid grid-cols-2 gap-2 rounded-2xl border border-zinc-800 bg-zinc-900/80 p-1.5">
+            {/* iOS Segmented Mode Picker */}
+            <div className="grid grid-cols-2 gap-1 rounded-[14px] bg-[#1C1C1E] p-1">
               <button
                 type="button"
                 onClick={() => setOptionalMode('parent')}
-                className={`min-h-12 rounded-xl px-3 text-xs font-black transition ${
+                className={`min-h-11 rounded-[10px] px-3 text-[13px] font-semibold transition ${
                   optionalMode === 'parent'
-                    ? 'bg-sky-500/25 text-sky-100 ring-1 ring-sky-400/60'
-                    : 'text-zinc-400 hover:text-zinc-200'
+                    ? 'bg-[#3A3A3C] text-white'
+                    : 'text-[#8E8E93]'
                 }`}
               >
-                Parent Mode (No Clock)
+                Parent Mode
               </button>
               <button
                 type="button"
                 onClick={() => setOptionalMode('timer')}
-                className={`min-h-12 rounded-xl px-3 text-xs font-black transition ${
+                className={`min-h-11 rounded-[10px] px-3 text-[13px] font-semibold transition ${
                   optionalMode === 'timer'
-                    ? 'bg-sky-500/25 text-sky-100 ring-1 ring-sky-400/60'
-                    : 'text-zinc-400 hover:text-zinc-200'
+                    ? 'bg-[#3A3A3C] text-white'
+                    : 'text-[#8E8E93]'
                 }`}
               >
-                Quick Timer (5m / 10m)
+                Quick Timer
               </button>
             </div>
 
@@ -634,7 +587,7 @@ export function TodayView({
             />
           </div>
 
-          {/* Right Pane (Unfolded): Parent Mode Live Counter OR Quick Timer Setup */}
+          {/* Right Pane */}
           <div>
             {optionalMode === 'parent' ? (
               <ParentModePanel
@@ -647,10 +600,10 @@ export function TodayView({
                 onSaveSession={onSaveParentSession}
               />
             ) : (
-              <div className="space-y-3 rounded-2xl border border-zinc-800 bg-zinc-900/90 p-4">
+              <div className="ios-card space-y-3.5 p-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-                    Quick Timer Setup
+                  <span className="text-[15px] font-semibold text-white">
+                    Quick Timer
                   </span>
                   <button
                     type="button"
@@ -658,15 +611,13 @@ export function TodayView({
                       unlockAudio()
                       onToggleMute()
                     }}
-                    className={`flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold ${
-                      muted
-                        ? 'border-zinc-700 bg-zinc-950 text-zinc-300'
-                        : 'border-sky-500/40 bg-sky-500/15 text-sky-200'
+                    className={`flex h-9 items-center gap-1.5 rounded-full bg-[#2C2C2E] px-3 text-[12px] font-semibold ${
+                      muted ? 'text-[#8E8E93]' : 'text-[#30D158]'
                     }`}
                   >
                     {muted ? (
                       <>
-                        <VolumeX className="h-3.5 w-3.5" /> Quiet Mode
+                        <VolumeX className="h-3.5 w-3.5" /> Quiet
                       </>
                     ) : (
                       <>
@@ -676,16 +627,16 @@ export function TodayView({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-1 rounded-[12px] bg-[#2C2C2E] p-1">
                   {([5, 10] as const).map((mins) => (
                     <button
                       key={mins}
                       type="button"
                       onClick={() => setQuickTimerMinutes(mins)}
-                      className={`btn-duo-surface min-h-12 rounded-xl border text-sm font-black ${
+                      className={`min-h-11 rounded-[9px] text-[13px] font-semibold transition ${
                         quickTimerMinutes === mins
-                          ? 'border-sky-400 bg-sky-500/20 text-sky-100'
-                          : 'border-zinc-800 bg-zinc-950 text-zinc-400'
+                          ? 'bg-[#48484A] text-white'
+                          : 'text-[#8E8E93]'
                       }`}
                     >
                       {mins} Minutes
@@ -693,28 +644,28 @@ export function TodayView({
                   ))}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-1 rounded-[12px] bg-[#2C2C2E] p-1">
                   <button
                     type="button"
                     onClick={() => onSetFormat('emom')}
-                    className={`min-h-12 rounded-xl border text-xs font-bold transition ${
+                    className={`min-h-11 rounded-[9px] text-[13px] font-semibold transition ${
                       dayConfig.defaultFormat === 'emom'
-                        ? 'border-sky-400 bg-sky-500/20 text-sky-100'
-                        : 'border-zinc-800 bg-zinc-950 text-zinc-400'
+                        ? 'bg-[#48484A] text-white'
+                        : 'text-[#8E8E93]'
                     }`}
                   >
-                    EMOM (A / B Alternate)
+                    EMOM
                   </button>
                   <button
                     type="button"
                     onClick={() => onSetFormat('density')}
-                    className={`min-h-12 rounded-xl border text-xs font-bold transition ${
+                    className={`min-h-11 rounded-[9px] text-[13px] font-semibold transition ${
                       dayConfig.defaultFormat === 'density'
-                        ? 'border-sky-400 bg-sky-500/20 text-sky-100'
-                        : 'border-zinc-800 bg-zinc-950 text-zinc-400'
+                        ? 'bg-[#48484A] text-white'
+                        : 'text-[#8E8E93]'
                     }`}
                   >
-                    Density (+{state.settings.restTimerSeconds}s Rest)
+                    Density ({state.settings.restTimerSeconds}s Rest)
                   </button>
                 </div>
 
@@ -722,17 +673,16 @@ export function TodayView({
                   type="button"
                   onClick={() => {
                     unlockAudio()
-                    navigator.vibrate?.(15)
                     onStartStrengthTimer({
                       durationMinutes: quickTimerMinutes,
                       includeRampUp: false,
                       format: dayConfig.defaultFormat,
                     })
                   }}
-                  className="btn-duo-sky hidden h-14 w-full items-center justify-center gap-2 rounded-2xl px-5 text-base font-black md:flex"
+                  className="hidden h-[52px] w-full items-center justify-center gap-2 rounded-[16px] bg-[#0A84FF] px-5 text-[16px] font-semibold text-white transition active:opacity-75 md:flex"
                 >
-                  <Play className="h-5 w-5 fill-current" />
-                  <span>Start {quickTimerMinutes}-Min Quick Timer</span>
+                  <Play className="h-4 w-4 fill-current" />
+                  <span>Start {quickTimerMinutes}-Min Timer</span>
                 </button>
               </div>
             )}
@@ -740,42 +690,38 @@ export function TodayView({
         </div>
       )}
 
-      {/* Folded iPhone One-Handed Floating Thumb-Zone Dock (hidden when unfolded since Start sits cleanly in Left Pane) */}
+      {/* Folded iPhone Docked Action Bar (Clean Apple Translucent Bar) */}
       {showFloatingStartDock && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.65rem+max(0.5rem,env(safe-area-inset-bottom)))] z-20 px-4 md:hidden">
-          <div className="pointer-events-auto mx-auto max-w-[500px] rounded-3xl border border-zinc-800/90 bg-zinc-950/90 p-2 shadow-2xl shadow-black/70 backdrop-blur-xl">
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.1rem+max(0.75rem,env(safe-area-inset-bottom)))] z-20 px-4 md:hidden">
+          <div className="pointer-events-auto mx-auto max-w-[500px]">
             {isCore ? (
               <button
                 type="button"
                 onClick={() => {
                   unlockAudio()
-                  navigator.vibrate?.(15)
                   onStartStrengthTimer({
                     durationMinutes: 10,
                     includeRampUp: true,
                     format: dayConfig.defaultFormat,
                   })
                 }}
-                className="btn-duo-amber flex h-14 w-full items-center justify-center gap-2.5 rounded-2xl px-5 text-base font-black tracking-tight"
+                className="flex h-[54px] w-full items-center justify-center gap-2 rounded-[18px] bg-[#FF9F0A] px-5 text-[16px] font-semibold text-black shadow-lg shadow-black/50 transition active:opacity-75"
               >
-                <Play className="h-5 w-5 fill-current" />
-                <span>
-                  Start 10-Min {dayConfig.title} ({dayConfig.defaultFormat.toUpperCase()})
-                </span>
+                <Play className="h-4 w-4 fill-current" />
+                <span>Start 10-Min Workout</span>
               </button>
             ) : isBikeDay ? (
               <button
                 type="button"
                 onClick={() => {
                   unlockAudio()
-                  navigator.vibrate?.(15)
                   onStartBike(bikeMode, includeAbsFinisher ? selectedFinisher : undefined)
                 }}
-                className="btn-duo-sky flex h-14 w-full items-center justify-center gap-2 rounded-2xl px-5 text-base font-black tracking-tight"
+                className="flex h-[54px] w-full items-center justify-center gap-2 rounded-[18px] bg-[#0A84FF] px-5 text-[16px] font-semibold text-white shadow-lg shadow-black/50 transition active:opacity-75"
               >
-                <Play className="h-5 w-5 fill-current" />
+                <Play className="h-4 w-4 fill-current" />
                 <span>
-                  Start {bikeMode === 'hiit' ? '10-Min Bike HIIT' : '10-Min Steady Spin'}
+                  Start {bikeMode === 'hiit' ? '10-Min Bike HIIT' : 'Steady Spin'}
                 </span>
               </button>
             ) : (
@@ -783,17 +729,16 @@ export function TodayView({
                 type="button"
                 onClick={() => {
                   unlockAudio()
-                  navigator.vibrate?.(15)
                   onStartStrengthTimer({
                     durationMinutes: quickTimerMinutes,
                     includeRampUp: false,
                     format: dayConfig.defaultFormat,
                   })
                 }}
-                className="btn-duo-sky flex h-14 w-full items-center justify-center gap-2 rounded-2xl px-5 text-base font-black tracking-tight"
+                className="flex h-[54px] w-full items-center justify-center gap-2 rounded-[18px] bg-[#0A84FF] px-5 text-[16px] font-semibold text-white shadow-lg shadow-black/50 transition active:opacity-75"
               >
-                <Play className="h-5 w-5 fill-current" />
-                <span>Start {quickTimerMinutes}-Min Quick Timer</span>
+                <Play className="h-4 w-4 fill-current" />
+                <span>Start {quickTimerMinutes}-Min Timer</span>
               </button>
             )}
           </div>

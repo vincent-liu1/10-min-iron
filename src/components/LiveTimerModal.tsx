@@ -97,11 +97,9 @@ export function LiveTimerModal({
   const [isRunning, setIsRunning] = useState<boolean>(true)
   const [totalElapsedSec, setTotalElapsedSec] = useState<number>(0)
 
-  // Density rest timer state
   const [restRemainingMs, setRestRemainingMs] = useState<number>(0)
   const [manualSlot, setManualSlot] = useState<'A' | 'B'>('A')
 
-  // Live logged sets
   const [loggedEntries, setLoggedEntries] = useState<LoggedEntry[]>([])
   const [repInputBySlot, setRepInputBySlot] = useState<{ A: number; B: number }>({
     A: exerciseA.defaultRepsPerSet,
@@ -120,10 +118,8 @@ export function LiveTimerModal({
     mutedRef.current = muted
   }, [muted])
 
-  // Keep screen awake during active timer
   const { isLocked } = useWakeLock(isRunning && phase !== 'finished')
 
-  // Core timestamp-accurate timer loop
   useEffect(() => {
     if (!isRunning || phase === 'finished') return
     lastTickRef.current = Date.now()
@@ -159,7 +155,6 @@ export function LiveTimerModal({
           return next
         }
 
-        // phase === 'work'
         if (format === 'emom') {
           const totalWorkSec = workTotal
           const elapsedWorkSec = Math.max(0, totalWorkSec - next / 1000)
@@ -181,14 +176,11 @@ export function LiveTimerModal({
               playCountdownBeep(mutedRef.current)
             }
           }
-        } else {
-          // Density mode final 3-2-1 countdown
-          if (secLeft >= 1 && secLeft <= 3) {
-            const cueKey = `density-end-${secLeft}`
-            if (lastCueRef.current !== cueKey) {
-              lastCueRef.current = cueKey
-              playCountdownBeep(mutedRef.current)
-            }
+        } else if (secLeft >= 1 && secLeft <= 3) {
+          const cueKey = `density-end-${secLeft}`
+          if (lastCueRef.current !== cueKey) {
+            lastCueRef.current = cueKey
+            playCountdownBeep(mutedRef.current)
           }
         }
 
@@ -204,7 +196,6 @@ export function LiveTimerModal({
         return next
       })
 
-      // Update Density rest timer alongside main clock
       setRestRemainingMs((prevRest) => {
         if (prevRest <= 0) return 0
         const nextRest = Math.max(0, prevRest - delta)
@@ -264,7 +255,6 @@ export function LiveTimerModal({
     }
   }
 
-  // Automatically emit completed session when timer reaches finished
   useEffect(() => {
     if (phase === 'finished' && !completedOnceRef.current) {
       completedOnceRef.current = true
@@ -273,7 +263,6 @@ export function LiveTimerModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase])
 
-  // Derived EMOM timing
   const totalWorkMinutes = Math.round(workTotal / 60)
   const workRemainingSec = Math.ceil(phaseRemainingMs / 1000)
   const workElapsedSec = Math.max(0, workTotal - phaseRemainingMs / 1000)
@@ -327,7 +316,6 @@ export function LiveTimerModal({
         value: activeInputValue,
       },
     ])
-    // In Density mode, automatically flip to the paired exercise so alternating is zero-friction
     if (format === 'density' && phase === 'work') {
       setManualSlot((s) => (s === 'A' ? 'B' : 'A'))
     }
@@ -357,7 +345,6 @@ export function LiveTimerModal({
 
   const restSecondsLeft = Math.ceil(restRemainingMs / 1000)
 
-  // Circular SVG ring sweeps current minute in EMOM, or active phase in Density/Ramp-Up
   const ringRatio =
     phase === 'work' && format === 'emom'
       ? Math.min(1, Math.max(0, emomMinuteSecLeft / 60))
@@ -367,48 +354,43 @@ export function LiveTimerModal({
   const ringStrokeDashoffset = ringCircumference * (1 - ringRatio)
   const ringStrokeColor =
     phase === 'ramp-up'
-      ? '#38bdf8'
-      : phase === 'work' && format === 'emom' && emomMinuteSecLeft <= 3
-        ? '#f59e0b'
-        : activeSlot === 'A'
-          ? isCore
-            ? '#fbbf24'
-            : '#38bdf8'
-          : isCore
-            ? '#34d399'
-            : '#818cf8'
+      ? '#64D2FF'
+      : activeSlot === 'A'
+        ? isCore
+          ? '#FF9F0A'
+          : '#0A84FF'
+        : isCore
+          ? '#30D158'
+          : '#64D2FF'
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-zinc-950 text-zinc-50">
-      {/* Top Bar */}
-      <div className="duo-shell safe-x flex items-center justify-between gap-2 border-b border-zinc-800/80 py-2.5 safe-top">
+    <div className="fixed inset-0 z-50 flex flex-col bg-black text-white">
+      {/* Apple-Clean Top Navigation Bar */}
+      <div className="duo-shell safe-x flex items-center justify-between gap-2 border-b border-white/[0.08] py-2.5 safe-top">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2 text-[12px] font-semibold">
             <span
-              className={`rounded-md px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${
+              className={
                 phase === 'ramp-up'
-                  ? 'bg-sky-500/20 text-sky-300'
+                  ? 'text-[#64D2FF]'
                   : isCore
-                    ? 'bg-amber-500/20 text-amber-300'
-                    : 'bg-sky-500/20 text-sky-300'
-              }`}
+                    ? 'text-[#FF9F0A]'
+                    : 'text-[#64D2FF]'
+              }
             >
               {phase === 'ramp-up'
-                ? 'Phase 1 • Ramp-Up'
+                ? 'Ramp-Up'
                 : format === 'emom'
-                  ? `EMOM • Min ${emomMinuteNumber}/${totalWorkMinutes}`
-                  : 'Alternating Density'}
+                  ? `EMOM · Min ${emomMinuteNumber}/${totalWorkMinutes}`
+                  : 'Density'}
             </span>
             {isLocked && (
-              <span
-                title="Screen Wake Lock active"
-                className="inline-flex items-center gap-0.5 rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300"
-              >
-                <Sun className="h-2.5 w-2.5" /> Awake
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#30D158]">
+                <Sun className="h-3 w-3" /> Awake
               </span>
             )}
           </div>
-          <div className="mt-0.5 truncate text-sm font-extrabold text-zinc-100">
+          <div className="truncate text-[15px] font-semibold text-white">
             {dayTitle}
           </div>
         </div>
@@ -421,44 +403,28 @@ export function LiveTimerModal({
               onToggleMute()
             }}
             aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-            className={`flex h-12 w-12 items-center justify-center rounded-xl border active:scale-95 ${
-              muted
-                ? 'border-zinc-700 bg-zinc-900 text-zinc-400'
-                : 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+            className={`flex h-10 w-10 items-center justify-center rounded-full bg-[#1C1C1E] transition active:bg-[#2C2C2E] ${
+              muted ? 'text-[#8E8E93]' : 'text-[#30D158]'
             }`}
           >
-            {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+            {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </button>
 
           <button
             type="button"
             onClick={() => setConfirmExit(true)}
             aria-label="Exit workout"
-            className="flex h-12 w-12 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-300 active:scale-95"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-[#1C1C1E] text-[#8E8E93] transition active:bg-[#2C2C2E]"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
       </div>
 
-      {/* Progress Bar */}
-      <div className="h-1.5 w-full bg-zinc-900">
-        <div
-          className={`h-full transition-all duration-200 ${
-            phase === 'ramp-up'
-              ? 'bg-sky-400'
-              : isCore
-                ? 'bg-gradient-to-r from-amber-400 to-emerald-400'
-                : 'bg-gradient-to-r from-sky-400 to-indigo-400'
-          }`}
-          style={{ width: `${Math.min(100, Math.max(0, progressPct))}%` }}
-        />
-      </div>
-
-      {/* Scrollable Main Area: 1-Col on 466x678 Folded, 2-Pane Gym Console on 890x626 Unfolded */}
+      {/* Main Content: 1-Col Folded (466x678), 2-Pane Split Unfolded (890x626) */}
       <div className="duo-shell safe-x flex-1 overflow-y-auto py-3 md:flex md:items-center">
         <div className="duo-book-grid w-full md:items-center">
-          {/* LEFT PANE: HUGE HIGH-CONTRAST CIRCULAR RING TIMER */}
+          {/* LEFT PANE: Apple Activity Circular Ring Timer */}
           <div className="flex flex-col items-center justify-center">
             <div className="duo-timer-ring relative flex items-center justify-center">
               <svg
@@ -471,8 +437,8 @@ export function LiveTimerModal({
                   cy="104"
                   r={ringRadius}
                   fill="none"
-                  stroke="#27272a"
-                  strokeWidth="12"
+                  stroke="rgba(255,255,255,0.12)"
+                  strokeWidth="10"
                 />
                 <circle
                   cx="104"
@@ -480,7 +446,7 @@ export function LiveTimerModal({
                   r={ringRadius}
                   fill="none"
                   stroke={ringStrokeColor}
-                  strokeWidth="12"
+                  strokeWidth="10"
                   strokeLinecap="round"
                   strokeDasharray={ringCircumference}
                   strokeDashoffset={ringStrokeDashoffset}
@@ -490,308 +456,292 @@ export function LiveTimerModal({
 
               <div className="relative text-center">
                 <div
-                  className={`text-5xl font-black leading-none tracking-tighter tabular-nums sm:text-6xl ${
+                  className={`font-rounded text-[52px] font-bold leading-none tracking-tight tabular-nums sm:text-[60px] ${
                     phase === 'work' && format === 'emom' && emomMinuteSecLeft <= 3
-                      ? 'text-amber-400'
-                      : phase === 'ramp-up'
-                        ? 'text-sky-300'
-                        : 'text-zinc-50'
+                      ? 'text-[#FF9F0A]'
+                      : 'text-white'
                   }`}
                 >
                   {phase === 'work' && format === 'emom'
                     ? formatDuration(emomMinuteSecLeft)
                     : formatDuration(workRemainingSec)}
                 </div>
-                <div className="mt-1 text-xs font-extrabold uppercase tracking-wider text-zinc-400 tabular-nums">
+                <div className="mt-1.5 text-[12px] font-medium text-[#8E8E93] tabular-nums">
                   {phase === 'ramp-up'
-                    ? 'Ramp-Up'
+                    ? 'Warm-Up'
                     : format === 'emom'
-                      ? `Left ${formatDuration(workRemainingSec)}`
-                      : 'Work Block'}
+                      ? `${formatDuration(workRemainingSec)} left`
+                      : 'Remaining'}
                 </div>
               </div>
             </div>
 
             {phase === 'work' && format === 'emom' && (
-              <div className="mt-2 rounded-full border border-zinc-800 bg-zinc-900/90 px-3.5 py-1 text-xs font-bold text-zinc-300">
-                Next Up: <span className="text-zinc-50">{nextExercise.shortName}</span>
+              <div className="mt-2.5 rounded-full bg-[#1C1C1E] px-3.5 py-1 text-[12px] font-medium text-[#8E8E93]">
+                Next: <span className="text-white">{nextExercise.shortName}</span>
               </div>
             )}
 
             {phase === 'ramp-up' && (
               <div className="mt-3 w-full space-y-2.5 text-center">
-                <p className="text-xs font-semibold text-zinc-400">
-                  Confirm Bowflex dials are locked and hit 3–5 light prep reps.
+                <p className="text-[12px] text-[#8E8E93]">
+                  Confirm dials are locked and complete 3–5 light prep reps.
                 </p>
                 <button
                   type="button"
                   onClick={handleSkipRampUp}
-                  className="btn-duo-amber inline-flex min-h-12 items-center gap-2 rounded-2xl px-5 text-sm font-black"
+                  className="inline-flex h-11 items-center gap-2 rounded-full bg-[#FF9F0A] px-5 text-[14px] font-semibold text-black transition active:opacity-75"
                 >
                   <FastForward className="h-4 w-4" />
-                  <span>Skip Ramp-Up → Start 8:00 Work</span>
+                  <span>Skip Ramp-Up</span>
                 </button>
               </div>
             )}
           </div>
 
-          {/* RIGHT PANE: ACTIVE EXERCISE + REST TIMER + LIVE SET LOGGER */}
+          {/* RIGHT PANE: Active Exercise + Rest Timer + Quick-Tap Set Logger */}
           <div className="space-y-3">
-            {/* ACTIVE EXERCISE BANNER */}
-        <div
-          className={`rounded-2xl border p-4 ${
-            phase === 'ramp-up'
-              ? 'border-zinc-800 bg-zinc-900/70'
-              : activeSlot === 'A'
-                ? isCore
-                  ? 'border-amber-400/60 bg-amber-500/15'
-                  : 'border-sky-400/60 bg-sky-500/15'
-                : isCore
-                  ? 'border-emerald-400/60 bg-emerald-500/15'
-                  : 'border-indigo-400/60 bg-indigo-500/15'
-          }`}
-        >
-          {/* In Density or Ramp-Up, let user tap A / B directly */}
-          {(format === 'density' || phase === 'ramp-up') && (
-            <div className="mb-3 grid grid-cols-2 gap-2">
-              {(['A', 'B'] as const).map((slot) => {
-                const ex = slot === 'A' ? exerciseA : exerciseB
-                const active = activeSlot === slot
-                return (
-                  <button
-                    key={slot}
-                    type="button"
-                    onClick={() => setManualSlot(slot)}
-                    className={`min-h-11 rounded-xl border px-2.5 text-xs font-extrabold transition ${
-                      active
+            {/* Active Exercise Card */}
+            <div className="ios-card p-4">
+              {(format === 'density' || phase === 'ramp-up') && (
+                <div className="mb-3 grid grid-cols-2 gap-1 rounded-[12px] bg-[#2C2C2E] p-1">
+                  {(['A', 'B'] as const).map((slot) => {
+                    const ex = slot === 'A' ? exerciseA : exerciseB
+                    const active = activeSlot === slot
+                    return (
+                      <button
+                        key={slot}
+                        type="button"
+                        onClick={() => setManualSlot(slot)}
+                        className={`min-h-10 rounded-[9px] px-2 text-[12px] font-semibold transition ${
+                          active ? 'bg-[#48484A] text-white' : 'text-[#8E8E93]'
+                        }`}
+                      >
+                        {slot} · {ex.shortName}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div
+                    className={`text-[12px] font-semibold ${
+                      activeSlot === 'A'
                         ? isCore
-                          ? 'border-amber-400 bg-amber-500/25 text-amber-100'
-                          : 'border-sky-400 bg-sky-500/25 text-sky-100'
-                        : 'border-zinc-800 bg-zinc-950/70 text-zinc-400'
+                          ? 'text-[#FF9F0A]'
+                          : 'text-[#64D2FF]'
+                        : isCore
+                          ? 'text-[#30D158]'
+                          : 'text-[#0A84FF]'
                     }`}
                   >
-                    {slot}: {ex.shortName}
-                  </button>
-                )
-              })}
-            </div>
-          )}
-
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <div className="text-xs font-black uppercase tracking-wider text-zinc-300">
-                {phase === 'ramp-up'
-                  ? `Up First • Exercise ${activeSlot}`
-                  : `Active Now • Exercise ${activeSlot}`}
+                    {phase === 'ramp-up'
+                      ? `Up First · Exercise ${activeSlot}`
+                      : `Active · Exercise ${activeSlot}`}
+                  </div>
+                  <h2 className="font-display mt-0.5 text-[22px] font-bold leading-tight text-white">
+                    {activeExercise.name}
+                  </h2>
+                </div>
+                {isBowflexEquipment(activeExercise.equipment) && activeWeight !== undefined && (
+                  <span className="font-rounded shrink-0 rounded-full bg-[#2C2C2E] px-3 py-1 text-[13px] font-semibold text-[#FF9F0A] tabular-nums">
+                    {formatDialWeight(activeExercise, activeWeight)}
+                  </span>
+                )}
               </div>
-              <h2 className="mt-0.5 text-2xl font-black leading-tight text-zinc-50">
-                {activeExercise.name}
-              </h2>
+
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {activeExercise.cues.map((cue) => (
+                  <span
+                    key={cue}
+                    className="rounded-full bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-[#EBEBF5]/80"
+                  >
+                    {cue}
+                  </span>
+                ))}
+              </div>
             </div>
-            {isBowflexEquipment(activeExercise.equipment) && activeWeight !== undefined && (
-              <span className="shrink-0 rounded-xl bg-zinc-950/90 px-3 py-1.5 text-sm font-black text-amber-300 tabular-nums">
-                {formatDialWeight(activeExercise, activeWeight)}
-              </span>
-            )}
-          </div>
 
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {activeExercise.cues.map((cue) => (
-              <span
-                key={cue}
-                className="rounded-lg bg-zinc-950/75 px-2.5 py-1 text-xs font-semibold text-zinc-200"
-              >
-                {cue}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        {/* DENSITY ONE-TAP 25s REST TIMER */}
-        {phase === 'work' && format === 'density' && (
-          <div
-            className={`rounded-2xl border p-3 transition ${
-              restSecondsLeft > 0
-                ? 'border-emerald-400/60 bg-emerald-500/15'
-                : 'border-zinc-800 bg-zinc-900/80'
-            }`}
-          >
-            {restSecondsLeft > 0 ? (
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <Timer className="h-5 w-5 text-emerald-400" />
-                  <div>
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
-                      Rest Timer
+            {/* Density One-Tap Rest Timer */}
+            {phase === 'work' && format === 'density' && (
+              <div className="ios-card p-3">
+                {restSecondsLeft > 0 ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <Timer className="h-5 w-5 text-[#30D158]" />
+                      <div>
+                        <div className="text-[11px] font-medium text-[#8E8E93]">
+                          Rest
+                        </div>
+                        <div className="font-rounded text-[22px] font-bold leading-none text-[#30D158] tabular-nums">
+                          0:{String(restSecondsLeft).padStart(2, '0')}
+                        </div>
+                      </div>
                     </div>
-                    <div className="text-2xl font-black text-emerald-200 tabular-nums">
-                      0:{String(restSecondsLeft).padStart(2, '0')}
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={handleStartRest}
+                        className="flex h-10 items-center gap-1 rounded-full bg-[#2C2C2E] px-3 text-[12px] font-semibold text-white active:bg-[#3A3A3C]"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" /> Reset
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRestRemainingMs(0)}
+                        className="flex h-10 items-center rounded-full bg-[#30D158] px-4 text-[13px] font-semibold text-black active:opacity-75"
+                      >
+                        Go
+                      </button>
                     </div>
                   </div>
-                </div>
-                <div className="flex gap-2">
+                ) : (
                   <button
                     type="button"
                     onClick={handleStartRest}
-                    className="flex h-12 items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-xs font-bold text-zinc-200 active:scale-95"
+                    className="flex h-11 w-full items-center justify-center gap-2 rounded-[12px] bg-[#30D158]/15 text-[14px] font-semibold text-[#30D158] transition active:bg-[#30D158]/25"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" /> Reset
+                    <Timer className="h-4 w-4" />
+                    <span>Start {restTimerSeconds}s Rest</span>
                   </button>
+                )}
+              </div>
+            )}
+
+            {/* Quick-Tap Live Set Logger */}
+            {phase === 'work' && (
+              <div className="ios-card p-3.5">
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="font-semibold text-white">
+                    Log Set · {activeExercise.shortName}
+                  </span>
+                  <span className="text-[#8E8E93]">
+                    {activeExercise.trackingUnit === 'seconds'
+                      ? 'Seconds'
+                      : activeExercise.perLegSet
+                        ? 'Reps / Leg'
+                        : 'Reps'}
+                  </span>
+                </div>
+
+                {/* Quick-pick pills */}
+                <div className="mt-2.5 grid grid-cols-4 gap-1.5">
+                  {getQuickPicks(activeExercise).map((val) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() =>
+                        setRepInputBySlot((prev) => ({ ...prev, [activeSlot]: val }))
+                      }
+                      className={`min-h-10 rounded-[10px] text-[13px] font-semibold tabular-nums transition ${
+                        activeInputValue === val
+                          ? 'bg-white text-black'
+                          : 'bg-[#2C2C2E] text-white/90 active:bg-[#3A3A3C]'
+                      }`}
+                    >
+                      {val}
+                      {activeExercise.trackingUnit === 'seconds' ? 's' : ''}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Stepper + Log Button */}
+                <div className="mt-2.5 flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setRestRemainingMs(0)}
-                    className="flex h-12 items-center rounded-xl bg-emerald-400 px-4 text-xs font-black text-zinc-950 active:scale-95"
+                    onClick={() =>
+                      setRepInputBySlot((prev) => ({
+                        ...prev,
+                        [activeSlot]: Math.max(
+                          1,
+                          prev[activeSlot] -
+                            (activeExercise.trackingUnit === 'seconds' ? 5 : 1),
+                        ),
+                      }))
+                    }
+                    aria-label="Decrease reps"
+                    className="flex h-12 w-12 items-center justify-center rounded-full bg-[#2C2C2E] text-white active:bg-[#3A3A3C]"
                   >
-                    Go Now
+                    <Minus className="h-5 w-5" />
+                  </button>
+
+                  <div className="font-rounded w-14 text-center text-[24px] font-bold text-white tabular-nums">
+                    {activeInputValue}
+                    {activeExercise.trackingUnit === 'seconds' ? 's' : ''}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRepInputBySlot((prev) => ({
+                        ...prev,
+                        [activeSlot]:
+                          prev[activeSlot] +
+                          (activeExercise.trackingUnit === 'seconds' ? 5 : 1),
+                      }))
+                    }
+                    aria-label="Increase reps"
+                    className="flex h-12 w-12 items-center justify-center rounded-full bg-[#2C2C2E] text-white active:bg-[#3A3A3C]"
+                  >
+                    <Plus className="h-5 w-5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleLogSet}
+                    className="flex h-12 flex-1 items-center justify-center gap-1.5 rounded-[14px] bg-[#30D158] px-3 text-[15px] font-semibold text-black transition active:opacity-75"
+                  >
+                    <Check className="h-4 w-4 stroke-[2.8]" />
+                    <span>Log Set</span>
                   </button>
                 </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={handleStartRest}
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-sm font-black text-emerald-300 transition active:scale-[0.98] hover:bg-emerald-500/20"
-              >
-                <Timer className="h-4 w-4" />
-                <span>Start {restTimerSeconds}s Rest Timer</span>
-              </button>
-            )}
-          </div>
-        )}
 
-        {/* QUICK-TAP LIVE SET LOGGER */}
-        {phase === 'work' && (
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900/90 p-3.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-bold uppercase tracking-wider text-zinc-400">
-                Log Set ({activeExercise.shortName})
-              </span>
-              <span className="font-semibold text-zinc-400">
-                {activeExercise.trackingUnit === 'seconds'
-                  ? 'Seconds'
-                  : activeExercise.perLegSet
-                    ? 'Reps / Leg'
-                    : 'Reps'}
-              </span>
-            </div>
-
-            {/* Quick-pick pills */}
-            <div className="mt-2 grid grid-cols-4 gap-1.5">
-              {getQuickPicks(activeExercise).map((val) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() =>
-                    setRepInputBySlot((prev) => ({ ...prev, [activeSlot]: val }))
-                  }
-                  className={`min-h-11 rounded-xl border text-xs font-extrabold tabular-nums transition active:scale-95 ${
-                    activeInputValue === val
-                      ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                      : 'border-zinc-800 bg-zinc-950 text-zinc-300'
-                  }`}
-                >
-                  {val}
-                  {activeExercise.trackingUnit === 'seconds' ? 's' : ''}
-                </button>
-              ))}
-            </div>
-
-            {/* Stepper + Big Log Button */}
-            <div className="mt-2.5 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  setRepInputBySlot((prev) => ({
-                    ...prev,
-                    [activeSlot]: Math.max(
-                      1,
-                      prev[activeSlot] - (activeExercise.trackingUnit === 'seconds' ? 5 : 1),
-                    ),
-                  }))
-                }
-                aria-label="Decrease reps"
-                className="flex h-13 w-13 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-950 text-zinc-200 active:scale-95"
-              >
-                <Minus className="h-5 w-5" />
-              </button>
-
-              <div className="w-16 text-center text-2xl font-black text-zinc-50 tabular-nums">
-                {activeInputValue}
-                {activeExercise.trackingUnit === 'seconds' ? 's' : ''}
-              </div>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setRepInputBySlot((prev) => ({
-                    ...prev,
-                    [activeSlot]:
-                      prev[activeSlot] + (activeExercise.trackingUnit === 'seconds' ? 5 : 1),
-                  }))
-                }
-                aria-label="Increase reps"
-                className="flex h-13 w-13 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-950 text-zinc-200 active:scale-95"
-              >
-                <Plus className="h-5 w-5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.vibrate?.(15)
-                  handleLogSet()
-                }}
-                className="btn-duo-emerald flex h-13 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-black"
-              >
-                <Check className="h-5 w-5 stroke-[3]" />
-                <span>Log Set</span>
-              </button>
-            </div>
-
-            {/* Logged Set Chips */}
-            {(setsA.length > 0 || setsB.length > 0) && (
-              <div className="mt-3 space-y-1.5 border-t border-zinc-800 pt-2.5 text-xs">
-                {(['A', 'B'] as const).map((slot) => {
-                  const list = slot === 'A' ? setsA : setsB
-                  const ex = slot === 'A' ? exerciseA : exerciseB
-                  if (list.length === 0) return null
-                  return (
-                    <div key={slot} className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-extrabold text-zinc-400">
-                        {slot} ({ex.shortName}):
-                      </span>
-                      {list.map((entry, idx) => (
-                        <button
-                          key={entry.id}
-                          type="button"
-                          title="Tap to remove set"
-                          onClick={() =>
-                            setLoggedEntries((prev) =>
-                              prev.filter((item) => item.id !== entry.id),
-                            )
-                          }
-                          className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 px-2 py-0.5 font-bold text-zinc-200 hover:bg-rose-500/20 hover:text-rose-200"
-                        >
-                          <span>
-                            S{idx + 1}: {entry.value}
-                            {ex.trackingUnit === 'seconds' ? 's' : ''}
+                {/* Logged Set Chips */}
+                {(setsA.length > 0 || setsB.length > 0) && (
+                  <div className="mt-3 space-y-1.5 border-t border-white/[0.08] pt-2.5 text-[12px]">
+                    {(['A', 'B'] as const).map((slot) => {
+                      const list = slot === 'A' ? setsA : setsB
+                      const ex = slot === 'A' ? exerciseA : exerciseB
+                      if (list.length === 0) return null
+                      return (
+                        <div key={slot} className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-medium text-[#8E8E93]">
+                            {slot} ({ex.shortName}):
                           </span>
-                          <Trash2 className="h-2.5 w-2.5 opacity-60" />
-                        </button>
-                      ))}
-                    </div>
-                  )
-                })}
+                          {list.map((entry, idx) => (
+                            <button
+                              key={entry.id}
+                              type="button"
+                              title="Tap to remove set"
+                              onClick={() =>
+                                setLoggedEntries((prev) =>
+                                  prev.filter((item) => item.id !== entry.id),
+                                )
+                              }
+                              className="inline-flex items-center gap-1 rounded-full bg-[#2C2C2E] px-2.5 py-0.5 font-medium text-white active:bg-[#FF453A]/20"
+                            >
+                              <span>
+                                S{idx + 1}: {entry.value}
+                                {ex.trackingUnit === 'seconds' ? 's' : ''}
+                              </span>
+                              <Trash2 className="h-2.5 w-2.5 text-[#8E8E93]" />
+                            </button>
+                          ))}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
             )}
-          </div>
-        )}
           </div>
         </div>
       </div>
 
-      {/* Bottom Playback Controls */}
-      <div className="border-t border-zinc-800/80 bg-zinc-950/95 py-2.5 safe-bottom">
+      {/* Bottom Playback Bar */}
+      <div className="ios-glass border-t border-white/[0.08] py-2.5 safe-bottom">
         <div className="duo-shell safe-x flex items-center gap-2.5">
           <button
             type="button"
@@ -799,20 +749,20 @@ export function LiveTimerModal({
               unlockAudio()
               setIsRunning((r) => !r)
             }}
-            className={`flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl text-base font-black transition active:scale-[0.98] ${
+            className={`flex h-[52px] flex-1 items-center justify-center gap-2 rounded-[16px] text-[16px] font-semibold transition active:opacity-75 ${
               isRunning
-                ? 'border border-zinc-700 bg-zinc-900 text-zinc-100'
-                : 'bg-amber-400 text-zinc-950'
+                ? 'bg-[#1C1C1E] text-white'
+                : 'bg-[#FF9F0A] text-black'
             }`}
           >
             {isRunning ? (
               <>
-                <Pause className="h-5 w-5 fill-current" />
+                <Pause className="h-4 w-4 fill-current" />
                 <span>Pause</span>
               </>
             ) : (
               <>
-                <Play className="h-5 w-5 fill-current" />
+                <Play className="h-4 w-4 fill-current" />
                 <span>Resume</span>
               </>
             )}
@@ -821,43 +771,45 @@ export function LiveTimerModal({
           <button
             type="button"
             onClick={handleFinishEarly}
-            className="flex h-14 items-center justify-center gap-1.5 rounded-2xl border border-emerald-500/40 bg-emerald-500/15 px-5 text-sm font-black text-emerald-300 transition active:scale-[0.98]"
+            className="flex h-[52px] items-center justify-center gap-1.5 rounded-[16px] bg-[#30D158]/18 px-6 text-[15px] font-semibold text-[#30D158] transition active:bg-[#30D158]/30"
           >
-            <Check className="h-5 w-5" />
-            <span>Finish</span>
+            <Check className="h-4 w-4 stroke-[2.5]" />
+            <span>End</span>
           </button>
         </div>
       </div>
 
-      {/* Confirm Exit Overlay */}
+      {/* iOS Alert Dialog for Exit */}
       {confirmExit && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/80 p-4">
-          <div className="w-full max-w-sm rounded-3xl border border-zinc-800 bg-zinc-900 p-5">
-            <h3 className="text-lg font-black text-zinc-50">Leave active workout?</h3>
-            <p className="mt-1 text-sm text-zinc-400">
-              You can save your progress so far or discard this session.
+        <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-xs rounded-[24px] border border-white/[0.1] bg-[#1C1C1E] p-5 text-center">
+            <h3 className="font-display text-[18px] font-semibold text-white">
+              End Workout?
+            </h3>
+            <p className="mt-1 text-[13px] text-[#8E8E93]">
+              Save your sets so far or discard this session.
             </p>
             <div className="mt-4 flex flex-col gap-2">
               <button
                 type="button"
                 onClick={handleFinishEarly}
-                className="flex min-h-12 items-center justify-center rounded-xl bg-emerald-400 text-sm font-black text-zinc-950"
+                className="flex h-12 items-center justify-center rounded-[14px] bg-[#30D158] text-[15px] font-semibold text-black"
               >
-                Finish &amp; Save Session
+                Save &amp; Finish
               </button>
               <button
                 type="button"
                 onClick={onCancel}
-                className="flex min-h-12 items-center justify-center rounded-xl border border-rose-500/40 bg-rose-500/15 text-sm font-bold text-rose-200"
+                className="flex h-12 items-center justify-center rounded-[14px] bg-[#FF453A]/15 text-[15px] font-semibold text-[#FF453A]"
               >
                 Discard Workout
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmExit(false)}
-                className="flex min-h-12 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-800 text-sm font-bold text-zinc-200"
+                className="flex h-12 items-center justify-center rounded-[14px] bg-[#2C2C2E] text-[15px] font-semibold text-white"
               >
-                Keep Going
+                Continue
               </button>
             </div>
           </div>
