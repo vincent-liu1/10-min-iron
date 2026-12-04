@@ -12,6 +12,7 @@ export type EquipmentId =
 export type ExerciseCategory =
   | 'upper-push'
   | 'upper-pull'
+  | 'arms-shoulders'
   | 'lower-quad'
   | 'lower-hinge'
   | 'core'

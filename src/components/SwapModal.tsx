@@ -45,6 +45,7 @@ export function SwapModal({
   const matchingCategory = candidates.filter((ex) => ex.category === currentEx.category)
   const otherCategories = candidates.filter((ex) => ex.category !== currentEx.category)
   const isSundayPullSlot = dayOfWeek === 0 && (slot === 'B' || currentEx.category === 'upper-pull')
+  const isMondayArmsShoulders = dayOfWeek === 1 && currentEx.category === 'arms-shoulders'
 
   const renderExerciseOption = (ex: ExerciseDefinition) => {
     const isCurrent = ex.id === currentExerciseId
@@ -163,6 +164,43 @@ export function SwapModal({
                   className="min-h-11 rounded-[12px] bg-[#30D158]/20 px-3 text-[13px] font-semibold text-[#30D158] active:bg-[#30D158]/30"
                 >
                   Pull-Ups
+                </button>
+              </div>
+            </div>
+          )}
+
+          {isMondayArmsShoulders && (
+            <div className="rounded-[18px] bg-[#0A84FF]/12 p-3.5">
+              <div className="text-[12px] font-semibold text-[#64D2FF]">
+                Want More Triceps Today?
+              </div>
+              <p className="mt-1 text-[12px] text-[#EBEBF5]/80">
+                {pairedEx.equipment === 'bowflex-2080'
+                  ? 'Pair Barbell work with Overhead KB Tricep Extension (840 KB) or Dip Bar Dips for zero dial conflict.'
+                  : 'Swap directly into Barbell Skullcrushers (2080 Barbell) or Overhead KB Tricep Extension (840 KB) — zero dial conflict with your DBs.'}
+              </p>
+              <div className="mt-2.5 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSelect(
+                      pairedEx.equipment === 'bowflex-2080'
+                        ? 'dip-bar-dips'
+                        : 'barbell-skullcrushers',
+                    )
+                  }
+                  className="min-h-11 rounded-[12px] bg-[#0A84FF]/20 px-3 text-[12px] font-semibold text-[#64D2FF] active:bg-[#0A84FF]/30"
+                >
+                  {pairedEx.equipment === 'bowflex-2080'
+                    ? 'Dip Bar Dips'
+                    : 'BB Skullcrushers'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelect('overhead-kb-tricep-extension')}
+                  className="min-h-11 rounded-[12px] bg-[#0A84FF]/20 px-3 text-[12px] font-semibold text-[#64D2FF] active:bg-[#0A84FF]/30"
+                >
+                  OH KB Triceps
                 </button>
               </div>
             </div>
