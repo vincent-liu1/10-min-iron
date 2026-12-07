@@ -1,6 +1,45 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { getDefaultAnimationPresetId } from '../data/exercises'
 import type { ExerciseDefinition } from '../types'
+
+const VIDEO_DEMO_IDS = new Set<string>([
+  'barbell-b-stance-rdl',
+  'barbell-bench-press',
+  'barbell-bent-over-row',
+  'barbell-bicep-curls',
+  'barbell-front-squat',
+  'barbell-overhead-press',
+  'barbell-rdl',
+  'barbell-skullcrushers',
+  'barbell-upright-row',
+  'bodyweight-squats',
+  'chest-supported-incline-db-row',
+  'chin-ups',
+  'close-grip-barbell-bench',
+  'db-bench-press',
+  'db-bulgarian-split-squat',
+  'db-goblet-squat',
+  'db-lateral-raises',
+  'db-rdl',
+  'db-rear-delt-flyes',
+  'db-shoulder-press',
+  'dead-bugs',
+  'dip-bar-dips',
+  'forearm-plank',
+  'glute-bridges',
+  'hanging-knee-raises',
+  'heels-elevated-db-squat',
+  'hollow-body-hold',
+  'incline-db-bench-press',
+  'kettlebell-swings',
+  'overhead-db-tricep-extension',
+  'overhead-kb-tricep-extension',
+  'pull-ups',
+  'push-ups',
+  'two-arm-db-bent-over-row',
+  'two-arm-db-bicep-curls',
+  'two-arm-db-hammer-curls',
+])
 
 interface Vec2 {
   x: number
@@ -1044,6 +1083,18 @@ interface ExerciseAnimationProps {
 }
 
 export function ExerciseAnimation({ exercise, compact = false }: ExerciseAnimationProps) {
+  const [failedVideoId, setFailedVideoId] = useState<string | null>(null)
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+
+  const hasVideoDemo =
+    !exercise.isCustom &&
+    VIDEO_DEMO_IDS.has(exercise.id) &&
+    failedVideoId !== exercise.id
+
+  const baseUrl = import.meta.env.BASE_URL
+  const videoSrc = hasVideoDemo ? `${baseUrl}demos/${exercise.id}.mp4` : null
+  const posterSrc = hasVideoDemo ? `${baseUrl}demos/${exercise.id}.jpg` : undefined
+
   const { spec, frames } = useMemo(() => {
     const built = buildExerciseAnimationSpec(exercise)
     const sampled: LimbPose[] = []
@@ -1052,6 +1103,48 @@ export function ExerciseAnimation({ exercise, compact = false }: ExerciseAnimati
     }
     return { spec: built, frames: sampled }
   }, [exercise])
+
+  useEffect(() => {
+    const el = videoRef.current
+    if (!el || !videoSrc) return
+    el.muted = true
+    const playPromise = el.play()
+    if (playPromise) {
+      playPromise.catch(() => {
+        // Autoplay may wait for gesture in low-power mode; poster remains visible.
+      })
+    }
+  }, [videoSrc])
+
+  if (videoSrc) {
+    return (
+      <div
+        className={`relative w-full overflow-hidden rounded-[14px] border border-white/[0.06] bg-[#111113] ${
+          compact ? 'h-[144px]' : 'aspect-video'
+        }`}
+      >
+        <video
+          key={exercise.id}
+          ref={videoRef}
+          src={videoSrc}
+          poster={posterSrc}
+          autoPlay
+          loop
+          muted
+          playsInline
+          preload="metadata"
+          aria-label={`${exercise.name} form guide video`}
+          onError={() => setFailedVideoId(exercise.id)}
+          className={`pointer-events-none h-full w-full ${
+            compact ? 'object-contain' : 'object-cover'
+          }`}
+        />
+        <span className="pointer-events-none absolute top-2 right-2.5 rounded-full border border-white/[0.08] bg-black/50 px-2 py-0.5 text-[10px] font-medium text-white/80 backdrop-blur-md">
+          {spec.tempoLabel}
+        </span>
+      </div>
+    )
+  }
 
   const accent = spec.accent ?? '#FF9F0A'
   const dur = spec.dur

@@ -55,6 +55,37 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
+        runtimeCaching: [
+          {
+            urlPattern: /\/demos\/[^/]+\.mp4$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'exercise-demo-videos',
+              rangeRequests: true,
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+              expiration: {
+                maxEntries: 48,
+                maxAgeSeconds: 60 * 60 * 24 * 90,
+              },
+            },
+          },
+          {
+            urlPattern: /\/demos\/[^/]+\.jpg$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'exercise-demo-posters',
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+              expiration: {
+                maxEntries: 48,
+                maxAgeSeconds: 60 * 60 * 24 * 90,
+              },
+            },
+          },
+        ],
       },
     }),
   ],
