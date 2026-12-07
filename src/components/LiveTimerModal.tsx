@@ -35,6 +35,7 @@ import {
   unlockAudio,
 } from '../utils/audio'
 import { clearActiveCheckpoint, saveActiveCheckpoint } from '../utils/storage'
+import { ExerciseAnimation } from './ExerciseAnimation'
 
 interface LiveTimerModalProps {
   dayOfWeek: DayOfWeek
@@ -649,6 +650,12 @@ export function LiveTimerModal({
                   </span>
                 ))}
               </div>
+
+              {phase === 'ramp-up' && (
+                <div className="mt-3">
+                  <ExerciseAnimation exercise={activeExercise} compact />
+                </div>
+              )}
             </div>
 
             {/* Density One-Tap Rest Timer + Auto-Rest Toggle */}

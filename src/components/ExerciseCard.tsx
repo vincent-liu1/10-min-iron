@@ -24,6 +24,7 @@ import type {
   ExerciseSessionSummary,
   LevelUpSuggestion,
 } from '../types'
+import { ExerciseAnimation } from './ExerciseAnimation'
 
 interface ExerciseCardProps {
   slot: 'A' | 'B'
@@ -116,6 +117,11 @@ export function ExerciseCard({
           <ArrowLeftRight className="h-3.5 w-3.5 text-[#8E8E93]" />
           <span>Swap</span>
         </button>
+      </div>
+
+      {/* Looping Form Guide (Visible by Default) */}
+      <div className="mt-3">
+        <ExerciseAnimation exercise={exercise} />
       </div>
 
       {/* Level-Up Suggestion Banner */}
