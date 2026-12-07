@@ -3,10 +3,11 @@ import { useMemo, useState } from 'react'
 import { formatDialWeight, isBowflexEquipment } from '../data/bowflex'
 import { getExercise } from '../data/exercises'
 import { formatShortDate } from '../data/schedule'
-import type { WorkoutSession } from '../types'
+import type { ExerciseDefinition, WorkoutSession } from '../types'
 
 interface ProgressionChartProps {
   sessions: WorkoutSession[]
+  customExercises?: ExerciseDefinition[]
 }
 
 interface DataPoint {
@@ -16,7 +17,10 @@ interface DataPoint {
   setsCount: number
 }
 
-export function ProgressionChart({ sessions }: ProgressionChartProps) {
+export function ProgressionChart({
+  sessions,
+  customExercises = [],
+}: ProgressionChartProps) {
   // Gather every exercise that has at least 1 logged session, sorted by most recent
   const loggedExerciseIds = useMemo(() => {
     const seen = new Map<string, number>()
@@ -40,7 +44,7 @@ export function ProgressionChart({ sessions }: ProgressionChartProps) {
 
   const points: DataPoint[] = useMemo(() => {
     if (!activeId) return []
-    const def = getExercise(activeId)
+    const def = getExercise(activeId, customExercises)
     const usesBowflex = isBowflexEquipment(def.equipment)
 
     return [...sessions]
@@ -62,13 +66,13 @@ export function ProgressionChart({ sessions }: ProgressionChartProps) {
         ]
       })
       .slice(-10) // Keep last 10 sessions crisp and legible
-  }, [activeId, sessions])
+  }, [activeId, sessions, customExercises])
 
   if (loggedExerciseIds.length === 0 || !activeId) {
     return null
   }
 
-  const def = getExercise(activeId)
+  const def = getExercise(activeId, customExercises)
   const usesBowflex = isBowflexEquipment(def.equipment)
   const isSec = def.trackingUnit === 'seconds'
 
@@ -155,7 +159,7 @@ export function ProgressionChart({ sessions }: ProgressionChartProps) {
       {loggedExerciseIds.length > 1 && (
         <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1">
           {loggedExerciseIds.map((id) => {
-            const ex = getExercise(id)
+            const ex = getExercise(id, customExercises)
             const isSelected = id === activeId
             return (
               <button

@@ -10,7 +10,7 @@ import {
 import { formatDialWeight, isBowflexEquipment } from '../data/bowflex'
 import { getExercise } from '../data/exercises'
 import { formatDuration } from '../data/schedule'
-import type { SessionFeel, WorkoutSession } from '../types'
+import type { ExerciseDefinition, SessionFeel, WorkoutSession } from '../types'
 import type { ExerciseProgressInsight, StreakStats } from '../utils/overload'
 
 const FEEL_OPTIONS: readonly { id: SessionFeel; label: string }[] = [
@@ -23,6 +23,7 @@ interface PostWorkoutSummaryProps {
   session: WorkoutSession
   insights: ExerciseProgressInsight[]
   streakStats: StreakStats
+  customExercises: ExerciseDefinition[]
   onUpdateSession: (updated: WorkoutSession) => void
   onClose: () => void
 }
@@ -31,6 +32,7 @@ export function PostWorkoutSummary({
   session,
   insights,
   streakStats,
+  customExercises,
   onUpdateSession,
   onClose,
 }: PostWorkoutSummaryProps) {
@@ -38,7 +40,7 @@ export function PostWorkoutSummary({
   const { currentWeek, weeklyStreak } = streakStats
 
   const handleAddQuickSet = (exerciseId: string) => {
-    const def = getExercise(exerciseId)
+    const def = getExercise(exerciseId, customExercises)
     const nextExercises = session.exercises.map((ex) => {
       if (ex.exerciseId !== exerciseId) return ex
       const val =
@@ -168,15 +170,39 @@ export function PostWorkoutSummary({
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="text-[11px] font-medium text-[#8E8E93]">
-                          {insight.exerciseName}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] font-medium text-[#8E8E93]">
+                            {insight.exerciseName}
+                          </span>
+                          {insight.prBadges?.map((badge) => (
+                            <span
+                              key={badge}
+                              className="rounded-full bg-[#FF9F0A]/20 px-2 py-0.5 text-[10px] font-bold text-[#FF9F0A]"
+                            >
+                              {badge}
+                            </span>
+                          ))}
                         </div>
-                        <div className="text-[14px] font-semibold text-white">
+                        <div className="mt-0.5 text-[14px] font-semibold text-white">
                           {insight.headline}
                         </div>
                         <p className="mt-0.5 text-[12px] text-[#EBEBF5]/75">
                           {insight.detail}
                         </p>
+                        {(insight.estimated1RM || insight.sessionVolume) && (
+                          <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] tabular-nums">
+                            {insight.estimated1RM ? (
+                              <span className="rounded-full bg-white/[0.08] px-2 py-0.5 font-semibold text-white/90">
+                                Est. 1RM {insight.estimated1RM} lbs
+                              </span>
+                            ) : null}
+                            {insight.sessionVolume ? (
+                              <span className="rounded-full bg-white/[0.08] px-2 py-0.5 font-medium text-[#EBEBF5]/80">
+                                {insight.sessionVolume.toLocaleString()} lbs vol
+                              </span>
+                            ) : null}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -191,7 +217,7 @@ export function PostWorkoutSummary({
                 Working Sets
               </div>
               {session.exercises.map((exSummary) => {
-                const def = getExercise(exSummary.exerciseId)
+                const def = getExercise(exSummary.exerciseId, customExercises)
                 const isSeconds = def.trackingUnit === 'seconds'
                 const step = isSeconds ? 5 : 1
 

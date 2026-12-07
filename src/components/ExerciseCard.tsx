@@ -1,8 +1,11 @@
 import {
   ArrowLeftRight,
+  Award,
   ChevronDown,
   Minus,
+  Pencil,
   Plus,
+  RotateCcw,
   Sparkles,
   TrendingUp,
   X,
@@ -21,6 +24,8 @@ import { getExercise, WEDNESDAY_ABS_QUICK_SWAPS } from '../data/exercises'
 import type {
   DayKind,
   ExerciseDefinition,
+  ExercisePR,
+  ExerciseRepTargetOverride,
   ExerciseSessionSummary,
   LevelUpSuggestion,
 } from '../types'
@@ -32,13 +37,16 @@ interface ExerciseCardProps {
   dayKind: DayKind
   weight?: number
   lastSummary?: { dateKey: string; summary: ExerciseSessionSummary } | null
+  pr?: ExercisePR
   levelUpSuggestion?: LevelUpSuggestion
+  hasCustomTarget?: boolean
   showWednesdayAbsQuickSwap?: boolean
   onSelectWeight: (weight: number) => void
   onStepWeight: (direction: -1 | 1) => void
   onOpenSwap: () => void
   onQuickSwapExercise?: (exerciseId: string) => void
   onDismissLevelUp?: () => void
+  onUpdateRepTarget?: (override: ExerciseRepTargetOverride | null) => void
 }
 
 const BENCH_LABELS: Record<NonNullable<ExerciseDefinition['benchRequirement']>, string> = {
@@ -53,21 +61,28 @@ export function ExerciseCard({
   dayKind,
   weight,
   lastSummary,
+  pr,
   levelUpSuggestion,
+  hasCustomTarget,
   showWednesdayAbsQuickSwap,
   onSelectWeight,
   onStepWeight,
   onOpenSwap,
   onQuickSwapExercise,
   onDismissLevelUp,
+  onUpdateRepTarget,
 }: ExerciseCardProps) {
   const [dialOpen, setDialOpen] = useState(false)
+  const [editingTarget, setEditingTarget] = useState(false)
   const bowflexEquipment = isBowflexEquipment(exercise.equipment)
     ? exercise.equipment
     : null
   const usesBowflex = bowflexEquipment !== null
   const isCore = dayKind === 'core'
   const totalLoad = getTotalLoadLbs(exercise, weight)
+  const isSec = exercise.trackingUnit === 'seconds'
+  const targetStep = isSec ? 5 : 1
+  const currentTarget = exercise.levelUpRepTarget ?? exercise.defaultRepsPerSet
 
   const atMin =
     bowflexEquipment !== null && weight !== undefined
@@ -137,9 +152,20 @@ export function ExerciseCard({
               <p className="font-semibold text-[#30D158]">
                 {levelUpSuggestion.atMaxDial
                   ? 'Max Dial Mastered — Push Tempo or +1 Set'
-                  : `Leveled Up: ${formatDialWeight(exercise, levelUpSuggestion.previousWeight)} → ${formatDialWeight(exercise, levelUpSuggestion.suggestedWeight)}`}
+                  : `Ready to Bump: ${formatDialWeight(exercise, levelUpSuggestion.previousWeight)} → ${formatDialWeight(exercise, levelUpSuggestion.suggestedWeight)}`}
               </p>
               <p className="mt-0.5 text-[#30D158]/80">{levelUpSuggestion.reason}</p>
+              {!levelUpSuggestion.atMaxDial &&
+                weight !== undefined &&
+                weight < levelUpSuggestion.suggestedWeight && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectWeight(levelUpSuggestion.suggestedWeight)}
+                    className="mt-1.5 inline-flex items-center rounded-full bg-[#30D158] px-2.5 py-0.5 text-[11px] font-semibold text-black active:opacity-75"
+                  >
+                    Apply {formatDialWeight(exercise, levelUpSuggestion.suggestedWeight)}
+                  </button>
+                )}
             </div>
           </div>
           {onDismissLevelUp && (
@@ -275,31 +301,123 @@ export function ExerciseCard({
         ))}
       </div>
 
-      {/* Hairline Footer: Last Session Stats */}
-      <div className="mt-3.5 flex items-center justify-between border-t border-white/[0.08] pt-2.5 text-[12px] text-[#8E8E93]">
-        {lastSummary ? (
-          <>
-            <span className="font-medium text-[#EBEBF5]/85">
+      {/* Hairline Footer: Last Session Stats, PR Pill & Editable Rep Target */}
+      <div className="mt-3.5 space-y-2 border-t border-white/[0.08] pt-2.5 text-[12px] text-[#8E8E93]">
+        <div className="flex items-center justify-between gap-2">
+          {lastSummary ? (
+            <span className="truncate font-medium text-[#EBEBF5]/85">
               Last:{' '}
               {lastSummary.summary.sets.length > 0
-                ? `${lastSummary.summary.sets.join(', ')}${exercise.trackingUnit === 'seconds' ? 's' : ''}`
-                : `${lastSummary.summary.totalValue}${exercise.trackingUnit === 'seconds' ? 's' : ' reps'}`}
+                ? `${lastSummary.summary.sets.join(', ')}${isSec ? 's' : ''}`
+                : `${lastSummary.summary.totalValue}${isSec ? 's' : ' reps'}`}
+              {usesBowflex && lastSummary.summary.weight !== undefined
+                ? ` · ${formatDialWeight(exercise, lastSummary.summary.weight)}`
+                : ''}
             </span>
-            <span className="tabular-nums">
-              {usesBowflex
-                ? formatDialWeight(exercise, lastSummary.summary.weight)
-                : `${lastSummary.summary.totalValue}${exercise.trackingUnit === 'seconds' ? 's total' : ' total'}`}
+          ) : (
+            <span>No sessions yet</span>
+          )}
+
+          {onUpdateRepTarget ? (
+            <button
+              type="button"
+              onClick={() => setEditingTarget((v) => !v)}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold transition ${
+                editingTarget || hasCustomTarget
+                  ? 'bg-[#FF9F0A]/15 text-[#FF9F0A]'
+                  : 'bg-[#2C2C2E] text-[#EBEBF5]/80 active:bg-[#3A3A3C]'
+              }`}
+            >
+              <span>
+                Goal {currentTarget}
+                {isSec ? 's' : exercise.perLegSet ? '/leg' : 'r'}
+              </span>
+              <Pencil className="h-2.5 w-2.5" />
+            </button>
+          ) : (
+            <span className="shrink-0 tabular-nums">
+              Goal {currentTarget}
+              {isSec ? 's' : '/set'}
             </span>
-          </>
-        ) : (
-          <span>
-            Target: {exercise.levelUpRepTarget ?? exercise.defaultRepsPerSet}
-            {exercise.trackingUnit === 'seconds'
-              ? 's / set'
-              : exercise.perLegSet
-                ? ' reps per leg / set'
-                : ' reps / set'}
-          </span>
+          )}
+        </div>
+
+        {pr && (
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#FF9F0A]/12 px-2 py-0.5 font-semibold text-[#FF9F0A] tabular-nums">
+              <Award className="h-3 w-3" />
+              {usesBowflex && pr.bestWeight !== undefined
+                ? `PR ${formatDialWeight(exercise, pr.bestWeight)} × ${pr.repsAtBestWeight ?? pr.bestSingleSetValue}`
+                : `PR ${pr.bestSessionTotal}${isSec ? 's' : ' reps'}`}
+            </span>
+            {usesBowflex && pr.bestEstimated1RM ? (
+              <span className="rounded-full bg-white/[0.06] px-2 py-0.5 font-medium text-[#EBEBF5]/80 tabular-nums">
+                Est. 1RM {pr.bestEstimated1RM} lbs
+              </span>
+            ) : null}
+          </div>
+        )}
+
+        {editingTarget && onUpdateRepTarget && (
+          <div className="flex items-center justify-between gap-2 rounded-[12px] bg-[#2C2C2E] px-3 py-2">
+            <div>
+              <div className="text-[11px] font-semibold text-white">
+                {usesBowflex ? 'Target & Level-Up Reps' : 'Target / Set'}
+              </div>
+              <div className="text-[10px] text-[#8E8E93]">
+                {usesBowflex
+                  ? 'Hit this across all sets to bump dial'
+                  : 'Pre-filled in live timer'}
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const nextVal = Math.max(targetStep, currentTarget - targetStep)
+                  onUpdateRepTarget({
+                    defaultRepsPerSet: nextVal,
+                    levelUpRepTarget: usesBowflex ? nextVal : undefined,
+                  })
+                }}
+                aria-label="Decrease target"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C1C1E] text-white"
+              >
+                <Minus className="h-3.5 w-3.5" />
+              </button>
+              <span className="w-9 text-center text-[13px] font-bold text-white tabular-nums">
+                {currentTarget}
+                {isSec ? 's' : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const nextVal = Math.min(isSec ? 180 : 40, currentTarget + targetStep)
+                  onUpdateRepTarget({
+                    defaultRepsPerSet: nextVal,
+                    levelUpRepTarget: usesBowflex ? nextVal : undefined,
+                  })
+                }}
+                aria-label="Increase target"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C1C1E] text-white"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+              {hasCustomTarget && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdateRepTarget(null)
+                    setEditingTarget(false)
+                  }}
+                  title="Reset to default target"
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C1C1E] text-[#8E8E93] active:text-white"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
         )}
       </div>
     </div>

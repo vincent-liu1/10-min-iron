@@ -1,10 +1,25 @@
-import { DEFAULT_PARENT_TARGETS, EXERCISES } from '../data/exercises'
-import { DEFAULT_DAY_KINDS } from '../data/schedule'
+import {
+  EQUIPMENT_SHORT_LABELS,
+  getTotalLoadLbs,
+  isBowflexEquipment,
+} from '../data/bowflex'
+import {
+  CATEGORY_LABELS,
+  DEFAULT_PARENT_TARGETS,
+  EXERCISES,
+  getExercise,
+} from '../data/exercises'
+import { DEFAULT_DAY_KINDS, DEFAULT_SCHEDULE } from '../data/schedule'
 import type {
   ActiveWorkoutCheckpoint,
   AppDataState,
   AppSettings,
+  DayDurationOverride,
   DayOfWeek,
+  ExerciseDefinition,
+  ExerciseRepTargetOverride,
+  SessionDurationMinutes,
+  WorkoutSession,
 } from '../types'
 
 const STORAGE_KEY = 'ten-min-iron:v1'
@@ -23,15 +38,88 @@ export function createDefaultSettings(): AppSettings {
   return {
     dayKinds: { ...DEFAULT_DAY_KINDS },
     customDayExercises: {},
+    customDayTitles: {},
+    customDayDurations: {},
     dayFormats: {},
+    customExercises: [],
+    exerciseRepTargets: {},
     exerciseWeights,
     levelUpSuggestions: {},
     parentTargets: { ...DEFAULT_PARENT_TARGETS },
     defaultMuted: false,
+    voiceCuesEnabled: true,
     restTimerSeconds: 25,
     autoRestOnLog: true,
     defaultAbsFinisher: 'dead-bugs',
   }
+}
+
+const VALID_DURATIONS: readonly SessionDurationMinutes[] = [5, 8, 10, 12, 15]
+
+function sanitizeCustomDurations(
+  raw: Partial<Record<DayOfWeek, DayDurationOverride>> | undefined,
+): Partial<Record<DayOfWeek, DayDurationOverride>> {
+  if (!raw || typeof raw !== 'object') return {}
+  const out: Partial<Record<DayOfWeek, DayDurationOverride>> = {}
+  for (const key of Object.keys(raw)) {
+    const dow = Number(key) as DayOfWeek
+    const item = raw[dow]
+    if (
+      item &&
+      typeof item === 'object' &&
+      VALID_DURATIONS.includes(item.durationMinutes) &&
+      typeof item.includeRampUp === 'boolean'
+    ) {
+      out[dow] = {
+        durationMinutes: item.durationMinutes,
+        includeRampUp: item.includeRampUp,
+      }
+    }
+  }
+  return out
+}
+
+function sanitizeRepTargets(
+  raw: Record<string, ExerciseRepTargetOverride> | undefined,
+): Record<string, ExerciseRepTargetOverride> {
+  if (!raw || typeof raw !== 'object') return {}
+  const out: Record<string, ExerciseRepTargetOverride> = {}
+  for (const [id, val] of Object.entries(raw)) {
+    if (val && typeof val === 'object' && typeof val.defaultRepsPerSet === 'number' && val.defaultRepsPerSet > 0) {
+      out[id] = {
+        defaultRepsPerSet: Math.round(val.defaultRepsPerSet),
+        levelUpRepTarget:
+          typeof val.levelUpRepTarget === 'number' && val.levelUpRepTarget > 0
+            ? Math.round(val.levelUpRepTarget)
+            : undefined,
+      }
+    }
+  }
+  return out
+}
+
+function sanitizeCustomExercises(
+  raw: ExerciseDefinition[] | undefined,
+): ExerciseDefinition[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .filter(
+      (ex): ex is ExerciseDefinition =>
+        Boolean(ex) &&
+        typeof ex === 'object' &&
+        typeof ex.id === 'string' &&
+        typeof ex.name === 'string' &&
+        typeof ex.category === 'string' &&
+        typeof ex.equipment === 'string',
+    )
+    .map((ex) => ({
+      ...ex,
+      shortName: ex.shortName || ex.name.slice(0, 22),
+      trackingUnit: ex.trackingUnit === 'seconds' ? 'seconds' : 'reps',
+      defaultRepsPerSet: Math.max(1, Math.round(ex.defaultRepsPerSet || 10)),
+      cues: Array.isArray(ex.cues) && ex.cues.length > 0 ? ex.cues : ['Controlled reps'],
+      isCustom: true,
+    }))
 }
 
 export function createInitialState(): AppDataState {
@@ -61,7 +149,11 @@ function mergeSettings(raw: Partial<AppSettings> | undefined): AppSettings {
   return {
     dayKinds: mergedDayKinds,
     customDayExercises: raw.customDayExercises ?? {},
+    customDayTitles: raw.customDayTitles ?? {},
+    customDayDurations: sanitizeCustomDurations(raw.customDayDurations),
     dayFormats: raw.dayFormats ?? {},
+    customExercises: sanitizeCustomExercises(raw.customExercises),
+    exerciseRepTargets: sanitizeRepTargets(raw.exerciseRepTargets),
     exerciseWeights: {
       ...defaults.exerciseWeights,
       ...(raw.exerciseWeights ?? {}),
@@ -72,6 +164,10 @@ function mergeSettings(raw: Partial<AppSettings> | undefined): AppSettings {
       ...(raw.parentTargets ?? {}),
     },
     defaultMuted: Boolean(raw.defaultMuted),
+    voiceCuesEnabled:
+      typeof raw.voiceCuesEnabled === 'boolean'
+        ? raw.voiceCuesEnabled
+        : defaults.voiceCuesEnabled,
     restTimerSeconds:
       typeof raw.restTimerSeconds === 'number' &&
       raw.restTimerSeconds >= 10 &&
@@ -213,4 +309,129 @@ export function parseImportBackupJson(text: string): {
   } catch {
     return { ok: false, error: 'Could not parse JSON file. Please select a valid backup.' }
   }
+}
+
+function escapeCsvCell(value: string | number | undefined | null): string {
+  if (value === undefined || value === null) return ''
+  const str = String(value)
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`
+  }
+  return str
+}
+
+/**
+ * Generates an RFC-4180 CSV spreadsheet export of every workout session & exercise
+ * (compatible with Excel, Google Sheets, Numbers, and Apple Health log imports).
+ */
+export function exportWorkoutsCsv(
+  sessions: readonly WorkoutSession[],
+  customExercises: readonly ExerciseDefinition[] = [],
+): string {
+  const headers = [
+    'Date',
+    'Completed At',
+    'Scheduled Day',
+    'Session Type',
+    'Workout Title',
+    'Format',
+    'Duration (sec)',
+    'Exercise',
+    'Muscle Group',
+    'Equipment',
+    'Dial Weight (lbs)',
+    'Total Load (lbs)',
+    'Sets',
+    'Set Count',
+    'Total Value',
+    'Unit',
+    'Est. 1RM (lbs)',
+    'Session Volume (lbs)',
+    'Feel',
+    'Notes',
+  ]
+
+  const rows: string[] = [headers.join(',')]
+  const sorted = [...sessions].sort((a, b) => b.completedAt - a.completedAt)
+
+  for (const session of sorted) {
+    const dayLabel = DEFAULT_SCHEDULE[session.scheduledDay]?.label ?? ''
+    const completedIso = new Date(session.completedAt).toISOString()
+
+    if (session.exercises.length === 0) {
+      rows.push(
+        [
+          session.dateKey,
+          completedIso,
+          dayLabel,
+          session.sessionKind,
+          session.title,
+          session.format ?? '',
+          session.durationSeconds,
+          '',
+          '',
+          '',
+          '',
+          '',
+          '',
+          0,
+          '',
+          '',
+          '',
+          '',
+          session.feel ?? '',
+          session.notes ?? '',
+        ]
+          .map(escapeCsvCell)
+          .join(','),
+      )
+      continue
+    }
+
+    for (const ex of session.exercises) {
+      const def = getExercise(ex.exerciseId, customExercises)
+      const usesBowflex = isBowflexEquipment(def.equipment)
+      const totalLoad = usesBowflex ? getTotalLoadLbs(def, ex.weight) : undefined
+      const bestSet = ex.sets.length > 0 ? Math.max(...ex.sets) : ex.totalValue
+      const est1RM =
+        totalLoad !== undefined && def.trackingUnit === 'reps' && bestSet > 0
+          ? bestSet <= 1
+            ? totalLoad
+            : Math.round(totalLoad * (1 + bestSet / 30))
+          : ''
+      const volume =
+        totalLoad !== undefined && def.trackingUnit === 'reps' && ex.totalValue > 0
+          ? Math.round(totalLoad * ex.totalValue * (def.perLegSet ? 2 : 1))
+          : ''
+
+      rows.push(
+        [
+          session.dateKey,
+          completedIso,
+          dayLabel,
+          session.sessionKind,
+          session.title,
+          session.format ?? '',
+          session.durationSeconds,
+          def.name,
+          CATEGORY_LABELS[def.category],
+          EQUIPMENT_SHORT_LABELS[def.equipment],
+          usesBowflex ? ex.weight : '',
+          totalLoad ?? '',
+          ex.sets.join(' / '),
+          ex.sets.length,
+          ex.totalValue,
+          def.trackingUnit === 'seconds' ? 'seconds' : def.perLegSet ? 'reps/leg' : 'reps',
+          est1RM,
+          volume,
+          session.feel ?? '',
+          session.notes ?? '',
+        ]
+          .map(escapeCsvCell)
+          .join(','),
+      )
+    }
+  }
+
+  return rows.join('\r\n')
 }

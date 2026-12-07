@@ -1,4 +1,5 @@
 import {
+  AudioLines,
   Check,
   FastForward,
   Minus,
@@ -23,6 +24,7 @@ import type {
   DayOfWeek,
   ExerciseDefinition,
   ExerciseSessionSummary,
+  SessionDurationMinutes,
   StrengthFormat,
   WorkoutSession,
 } from '../types'
@@ -32,7 +34,10 @@ import {
   playRestComplete,
   playTapTick,
   playTransitionChime,
+  speakCue,
+  stopVoice,
   unlockAudio,
+  unlockVoice,
 } from '../utils/audio'
 import { clearActiveCheckpoint, saveActiveCheckpoint } from '../utils/storage'
 import { ExerciseAnimation } from './ExerciseAnimation'
@@ -49,7 +54,7 @@ interface LiveTimerModalProps {
   lastSummaryA?: ExerciseSessionSummary | null
   lastSummaryB?: ExerciseSessionSummary | null
   format: StrengthFormat
-  durationMinutes: 5 | 10
+  durationMinutes: SessionDurationMinutes
   includeRampUp: boolean
   restTimerSeconds: number
   autoRestOnLog: boolean
@@ -57,6 +62,8 @@ interface LiveTimerModalProps {
   initialCheckpoint?: ActiveWorkoutCheckpoint | null
   muted: boolean
   onToggleMute: () => void
+  voiceCuesEnabled: boolean
+  onToggleVoiceCues: () => void
   onComplete: (session: WorkoutSession) => void
   onCancel: () => void
 }
@@ -110,11 +117,15 @@ export function LiveTimerModal({
   initialCheckpoint,
   muted,
   onToggleMute,
+  voiceCuesEnabled,
+  onToggleVoiceCues,
   onComplete,
   onCancel,
 }: LiveTimerModalProps) {
   const rampUpTotal = includeRampUp ? 120 : 0
-  const workTotal = includeRampUp ? (durationMinutes - 2) * 60 : durationMinutes * 60
+  const workTotal = includeRampUp
+    ? Math.max(3, durationMinutes - 2) * 60
+    : durationMinutes * 60
 
   const [phase, setPhase] = useState<Phase>(
     initialCheckpoint ? initialCheckpoint.phase : includeRampUp ? 'ramp-up' : 'work',
@@ -146,9 +157,12 @@ export function LiveTimerModal({
 
   const lastTickRef = useRef<number>(0)
   const lastCueRef = useRef<string>('')
+  const lastVoiceCueRef = useRef<string>('')
   const lastEmomMinRef = useRef<number>(0)
   const lastRestCueRef = useRef<string>('')
   const mutedRef = useRef<boolean>(muted)
+  const voiceRef = useRef<boolean>(voiceCuesEnabled)
+  const manualSlotRef = useRef<'A' | 'B'>(manualSlot)
   const completedOnceRef = useRef<boolean>(false)
 
   // Continuously persist active workout checkpoint for mid-workout interruption recovery
@@ -187,7 +201,21 @@ export function LiveTimerModal({
 
   useEffect(() => {
     mutedRef.current = muted
+    if (muted) stopVoice()
   }, [muted])
+
+  useEffect(() => {
+    voiceRef.current = voiceCuesEnabled
+    if (!voiceCuesEnabled) stopVoice()
+  }, [voiceCuesEnabled])
+
+  useEffect(() => {
+    manualSlotRef.current = manualSlot
+  }, [manualSlot])
+
+  useEffect(() => {
+    return () => stopVoice()
+  }, [])
 
   const { isLocked } = useWakeLock(isRunning && phase !== 'finished')
 
@@ -207,6 +235,17 @@ export function LiveTimerModal({
         const secLeft = Math.ceil(next / 1000)
 
         if (phase === 'ramp-up') {
+          if (secLeft === 10) {
+            const voiceKey = 'ramp-10'
+            if (lastVoiceCueRef.current !== voiceKey) {
+              lastVoiceCueRef.current = voiceKey
+              speakCue(
+                `10 seconds. Starting with ${exerciseA.shortName}`,
+                mutedRef.current,
+                voiceRef.current,
+              )
+            }
+          }
           if (secLeft >= 1 && secLeft <= 3) {
             const cueKey = `ramp-${secLeft}`
             if (lastCueRef.current !== cueKey) {
@@ -219,6 +258,11 @@ export function LiveTimerModal({
             if (lastCueRef.current !== cueKey) {
               lastCueRef.current = cueKey
               playTransitionChime(mutedRef.current)
+              speakCue(
+                `Go! ${exerciseA.shortName}`,
+                mutedRef.current,
+                voiceRef.current,
+              )
             }
             setPhase('work')
             return workTotal * 1000
@@ -228,9 +272,10 @@ export function LiveTimerModal({
 
         if (format === 'emom') {
           const totalWorkSec = workTotal
+          const totalMins = Math.max(1, Math.floor(totalWorkSec / 60))
           const elapsedWorkSec = Math.max(0, totalWorkSec - next / 1000)
           const currentMinIdx = Math.min(
-            Math.floor(totalWorkSec / 60) - 1,
+            totalMins - 1,
             Math.floor(elapsedWorkSec / 60),
           )
           const secInMinuteRemaining = Math.ceil(
@@ -239,7 +284,34 @@ export function LiveTimerModal({
 
           if (currentMinIdx > lastEmomMinRef.current) {
             lastEmomMinRef.current = currentMinIdx
+            const nextMinNum = currentMinIdx + 1
+            const activeExName =
+              nextMinNum % 2 === 1 ? exerciseA.shortName : exerciseB.shortName
             playTransitionChime(mutedRef.current)
+            speakCue(
+              `Minute ${nextMinNum}. ${activeExName}`,
+              mutedRef.current,
+              voiceRef.current,
+            )
+          } else if (secInMinuteRemaining === 10 && next > 12000) {
+            const voiceKey = `emom-10-${currentMinIdx}`
+            if (lastVoiceCueRef.current !== voiceKey) {
+              lastVoiceCueRef.current = voiceKey
+              const upcomingMin = currentMinIdx + 2
+              const upcomingName =
+                upcomingMin % 2 === 1 ? exerciseA.shortName : exerciseB.shortName
+              speakCue(
+                `10 seconds. Next up, ${upcomingName}`,
+                mutedRef.current,
+                voiceRef.current,
+              )
+            }
+          } else if (secLeft === 10 && currentMinIdx === totalMins - 1) {
+            const voiceKey = 'emom-final-10'
+            if (lastVoiceCueRef.current !== voiceKey) {
+              lastVoiceCueRef.current = voiceKey
+              speakCue('Final 10 seconds', mutedRef.current, voiceRef.current)
+            }
           } else if (secInMinuteRemaining >= 1 && secInMinuteRemaining <= 3 && next > 0) {
             const cueKey = `emom-${currentMinIdx}-${secInMinuteRemaining}`
             if (lastCueRef.current !== cueKey) {
@@ -247,11 +319,27 @@ export function LiveTimerModal({
               playCountdownBeep(mutedRef.current)
             }
           }
-        } else if (secLeft >= 1 && secLeft <= 3) {
-          const cueKey = `density-end-${secLeft}`
-          if (lastCueRef.current !== cueKey) {
-            lastCueRef.current = cueKey
-            playCountdownBeep(mutedRef.current)
+        } else {
+          const halfwaySec = Math.floor(workTotal / 2)
+          if (secLeft === halfwaySec && halfwaySec >= 60) {
+            const voiceKey = 'density-halfway'
+            if (lastVoiceCueRef.current !== voiceKey) {
+              lastVoiceCueRef.current = voiceKey
+              speakCue('Halfway there', mutedRef.current, voiceRef.current)
+            }
+          } else if (secLeft === 10) {
+            const voiceKey = 'density-final-10'
+            if (lastVoiceCueRef.current !== voiceKey) {
+              lastVoiceCueRef.current = voiceKey
+              speakCue('Final 10 seconds', mutedRef.current, voiceRef.current)
+            }
+          }
+          if (secLeft >= 1 && secLeft <= 3) {
+            const cueKey = `density-end-${secLeft}`
+            if (lastCueRef.current !== cueKey) {
+              lastCueRef.current = cueKey
+              playCountdownBeep(mutedRef.current)
+            }
           }
         }
 
@@ -260,6 +348,7 @@ export function LiveTimerModal({
           if (lastCueRef.current !== cueKey) {
             lastCueRef.current = cueKey
             playCompletionFanfare(mutedRef.current)
+            speakCue('Workout complete. Great job.', mutedRef.current, voiceRef.current)
           }
           setPhase('finished')
           setIsRunning(false)
@@ -283,6 +372,9 @@ export function LiveTimerModal({
           if (lastRestCueRef.current !== cueKey) {
             lastRestCueRef.current = cueKey
             playRestComplete(mutedRef.current)
+            const nextExName =
+              manualSlotRef.current === 'A' ? exerciseA.shortName : exerciseB.shortName
+            speakCue(`Rest done. ${nextExName}`, mutedRef.current, voiceRef.current)
           }
         }
         return nextRest
@@ -290,7 +382,7 @@ export function LiveTimerModal({
     }, 100)
 
     return () => window.clearInterval(id)
-  }, [isRunning, phase, workTotal, format])
+  }, [isRunning, phase, workTotal, format, exerciseA.shortName, exerciseB.shortName])
 
   const buildSession = (): WorkoutSession => {
     const setsA = loggedEntries.filter((e) => e.slot === 'A').map((e) => e.value)
@@ -371,7 +463,9 @@ export function LiveTimerModal({
 
   const handleSkipRampUp = () => {
     unlockAudio()
+    unlockVoice()
     playTransitionChime(muted)
+    speakCue(`Go! ${exerciseA.shortName}`, muted, voiceCuesEnabled)
     lastCueRef.current = 'ramp-skipped'
     setPhase('work')
     setPhaseRemainingMs(workTotal * 1000)
@@ -484,6 +578,23 @@ export function LiveTimerModal({
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              unlockAudio()
+              unlockVoice()
+              onToggleVoiceCues()
+            }}
+            aria-label={voiceCuesEnabled ? 'Disable spoken voice cues' : 'Enable spoken voice cues'}
+            title={voiceCuesEnabled ? 'Voice Cues On' : 'Voice Cues Off'}
+            className={`flex h-10 items-center gap-1.5 rounded-full bg-[#1C1C1E] px-3 text-[12px] font-semibold transition active:bg-[#2C2C2E] ${
+              voiceCuesEnabled && !muted ? 'text-[#64D2FF]' : 'text-[#8E8E93]'
+            }`}
+          >
+            <AudioLines className="h-4 w-4" />
+            <span className="hidden sm:inline">Voice</span>
+          </button>
+
           <button
             type="button"
             onClick={() => {

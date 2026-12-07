@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { getDefaultAnimationPresetId } from '../data/exercises'
 import type { ExerciseDefinition } from '../types'
 
 interface Vec2 {
@@ -96,7 +97,10 @@ function solveIK(
 }
 
 function buildExerciseAnimationSpec(exercise: ExerciseDefinition): AnimationSpec {
-  const id = exercise.id
+  const id = exercise.isCustom
+    ? (exercise.animationPresetId ??
+      getDefaultAnimationPresetId(exercise.category, exercise.equipment))
+    : exercise.id
   const isCoreAccent = exercise.equipment.startsWith('bowflex-') ? '#FF9F0A' : '#64D2FF'
 
   // 1. FLAT BENCH PRESS (DB Bench, Barbell Bench, Close-Grip Barbell Bench)

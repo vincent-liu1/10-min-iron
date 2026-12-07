@@ -10,7 +10,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   EQUIPMENT_SHORT_LABELS,
   formatDialWeight,
@@ -23,19 +23,25 @@ import type {
   AbsFinisherId,
   AppDataState,
   BikeMode,
+  DayDurationOverride,
   DayOfWeek,
   DaySlotConfig,
+  ExerciseRepTargetOverride,
+  SessionDurationMinutes,
   StrengthFormat,
 } from '../types'
-import { unlockAudio } from '../utils/audio'
-import { getLastExerciseSummary } from '../utils/overload'
+import { unlockAudio, unlockVoice } from '../utils/audio'
+import { computeExercisePRs, getLastExerciseSummary } from '../utils/overload'
 import { ExerciseCard } from './ExerciseCard'
+
+const DURATION_OPTIONS: readonly SessionDurationMinutes[] = [5, 8, 10, 12, 15]
 
 interface TodayViewProps {
   selectedDay: DayOfWeek
   todayDay: DayOfWeek
   todayKey: string
   dayConfig: DaySlotConfig
+  dayDuration: DayDurationOverride
   state: AppDataState
   muted: boolean
   onJumpToToday: () => void
@@ -44,11 +50,13 @@ interface TodayViewProps {
   onSelectWeight: (exerciseId: string, weight: number) => void
   onStepWeight: (exerciseId: string, direction: -1 | 1) => void
   onSetFormat: (format: StrengthFormat) => void
+  onSetDayDuration: (override: DayDurationOverride) => void
+  onUpdateRepTarget: (exerciseId: string, override: ExerciseRepTargetOverride | null) => void
   onOpenSwap: (slot: 'A' | 'B') => void
   onQuickSwapExercise: (slot: 'A' | 'B', exerciseId: string) => void
   onDismissLevelUp: (exerciseId: string) => void
   onStartStrengthTimer: (options: {
-    durationMinutes: 5 | 10
+    durationMinutes: SessionDurationMinutes
     includeRampUp: boolean
     format: StrengthFormat
   }) => void
@@ -64,6 +72,7 @@ export function TodayView({
   todayDay,
   todayKey,
   dayConfig,
+  dayDuration,
   state,
   muted,
   onJumpToToday,
@@ -72,6 +81,8 @@ export function TodayView({
   onSelectWeight,
   onStepWeight,
   onSetFormat,
+  onSetDayDuration,
+  onUpdateRepTarget,
   onOpenSwap,
   onQuickSwapExercise,
   onDismissLevelUp,
@@ -82,18 +93,23 @@ export function TodayView({
   onSelectAbsFinisher,
   onMarkRestDay,
 }: TodayViewProps) {
-  const [optionalDurationMinutes, setOptionalDurationMinutes] = useState<5 | 10>(10)
   const [bikeMode, setBikeMode] = useState<BikeMode>('hiit')
   const [includeAbsFinisher, setIncludeAbsFinisher] = useState(true)
 
   const isCore = dayConfig.kind === 'core'
   const isBikeDay = Boolean(dayConfig.isBikeDay && !isCore)
 
-  const exerciseA = getExercise(dayConfig.exerciseAId)
-  const exerciseB = getExercise(dayConfig.exerciseBId)
+  const { customExercises, exerciseRepTargets } = state.settings
+  const exerciseA = getExercise(dayConfig.exerciseAId, customExercises, exerciseRepTargets)
+  const exerciseB = getExercise(dayConfig.exerciseBId, customExercises, exerciseRepTargets)
   const weightA = getExerciseWeight(exerciseA.id)
   const weightB = getExerciseWeight(exerciseB.id)
   const dialConflict = hasBowflexDialConflict(exerciseA, exerciseB)
+
+  const exercisePRs = useMemo(
+    () => computeExercisePRs(state.sessions, customExercises),
+    [state.sessions, customExercises],
+  )
 
   const lastA = getLastExerciseSummary(exerciseA.id, state.sessions)
   const lastB = getLastExerciseSummary(exerciseB.id, state.sessions)
@@ -103,6 +119,9 @@ export function TodayView({
   )
 
   const selectedFinisher = state.settings.defaultAbsFinisher
+  const workBlockMinutes = dayDuration.includeRampUp
+    ? Math.max(3, dayDuration.durationMinutes - 2)
+    : dayDuration.durationMinutes
 
   const dialChecklistItems = [
     { slot: 'A' as const, ex: exerciseA, weight: weightA },
@@ -136,10 +155,10 @@ export function TodayView({
       </h2>
       <p className="mt-1 text-[13px] text-[#8E8E93]">
         {isCore
-          ? '2:00 ramp-up + 8:00 working block · Counts toward weekly goal'
+          ? `${dayDuration.includeRampUp ? '2:00 ramp-up + ' : ''}${workBlockMinutes}:00 working block · Counts toward weekly goal`
           : isBikeDay
             ? '10-min ride + optional 2-min abs · Streak-safe if skipped'
-            : `${optionalDurationMinutes}-min timed session · Adds a bonus day · Streak-safe if skipped`}
+            : `${dayDuration.durationMinutes}-min timed session · Adds a bonus day · Streak-safe if skipped`}
       </p>
 
       {loggedTodayForSlot && (
@@ -232,6 +251,7 @@ export function TodayView({
                 type="button"
                 onClick={() => {
                   unlockAudio()
+                  unlockVoice()
                   onStartBike(bikeMode, includeAbsFinisher ? selectedFinisher : undefined)
                 }}
                 className="mt-4 hidden h-[52px] w-full items-center justify-center gap-2 rounded-[16px] bg-[#0A84FF] px-5 text-[16px] font-semibold text-white transition active:opacity-75 md:flex"
@@ -247,6 +267,7 @@ export function TodayView({
                   type="button"
                   onClick={() => {
                     unlockAudio()
+                    unlockVoice()
                     onStartStandaloneAbsFinisher(selectedFinisher)
                   }}
                   className="flex min-h-11 items-center justify-center gap-1.5 rounded-[12px] bg-[#2C2C2E] px-3 text-[13px] font-semibold text-white transition active:bg-[#3A3A3C]"
@@ -374,15 +395,50 @@ export function TodayView({
               )}
             </div>
 
-            {/* Working Format (Native iOS Segmented Control) */}
-            <div className="ios-card p-4">
-              <div className="mb-2.5 flex items-center justify-between">
+            {/* Working Format & Editable Duration (Native iOS Segmented Controls) */}
+            <div className="ios-card space-y-3 p-4">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-[14px] font-semibold text-white">
                   Working Block
                 </span>
-                <span className="text-[12px] text-[#8E8E93]">
-                  8:00 · +2:00 Ramp-Up
-                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSetDayDuration({
+                      ...dayDuration,
+                      includeRampUp: !dayDuration.includeRampUp,
+                    })
+                  }
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                    dayDuration.includeRampUp
+                      ? 'bg-[#64D2FF]/15 text-[#64D2FF]'
+                      : 'bg-[#2C2C2E] text-[#8E8E93]'
+                  }`}
+                >
+                  {dayDuration.includeRampUp ? '+2:00 Ramp-Up On' : 'Ramp-Up Off'}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-5 gap-1 rounded-[12px] bg-[#2C2C2E] p-1">
+                {DURATION_OPTIONS.map((mins) => (
+                  <button
+                    key={mins}
+                    type="button"
+                    onClick={() =>
+                      onSetDayDuration({
+                        ...dayDuration,
+                        durationMinutes: mins,
+                      })
+                    }
+                    className={`min-h-9 rounded-[9px] text-[12px] font-semibold tabular-nums transition ${
+                      dayDuration.durationMinutes === mins
+                        ? 'bg-[#48484A] text-white'
+                        : 'text-[#8E8E93]'
+                    }`}
+                  >
+                    {mins}m
+                  </button>
+                ))}
               </div>
 
               <div className="grid grid-cols-2 gap-1 rounded-[12px] bg-[#2C2C2E] p-1">
@@ -418,7 +474,7 @@ export function TodayView({
               <button
                 type="button"
                 onClick={onOpenQuickLog}
-                className="mt-3 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-[12px] bg-[#2C2C2E]/80 text-[13px] font-semibold text-[#0A84FF] transition active:bg-[#2C2C2E]"
+                className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-[12px] bg-[#2C2C2E]/80 text-[13px] font-semibold text-[#0A84FF] transition active:bg-[#2C2C2E]"
               >
                 <ClipboardCheck className="h-4 w-4" />
                 <span>Quick Log Without Timer</span>
@@ -430,16 +486,17 @@ export function TodayView({
               type="button"
               onClick={() => {
                 unlockAudio()
+                unlockVoice()
                 onStartStrengthTimer({
-                  durationMinutes: 10,
-                  includeRampUp: true,
+                  durationMinutes: dayDuration.durationMinutes,
+                  includeRampUp: dayDuration.includeRampUp,
                   format: dayConfig.defaultFormat,
                 })
               }}
               className="hidden h-[54px] w-full items-center justify-center gap-2 rounded-[16px] bg-[#FF9F0A] px-5 text-[16px] font-semibold text-black transition active:opacity-75 md:flex"
             >
               <Play className="h-4 w-4 fill-current" />
-              <span>Start 10-Min Workout</span>
+              <span>Start {dayDuration.durationMinutes}-Min Workout</span>
             </button>
           </div>
 
@@ -453,11 +510,14 @@ export function TodayView({
               lastSummary={
                 lastA ? { dateKey: lastA.session.dateKey, summary: lastA.summary } : null
               }
+              pr={exercisePRs[exerciseA.id]}
+              hasCustomTarget={Boolean(exerciseRepTargets[exerciseA.id])}
               levelUpSuggestion={state.settings.levelUpSuggestions[exerciseA.id]}
               onSelectWeight={(w) => onSelectWeight(exerciseA.id, w)}
               onStepWeight={(dir) => onStepWeight(exerciseA.id, dir)}
               onOpenSwap={() => onOpenSwap('A')}
               onDismissLevelUp={() => onDismissLevelUp(exerciseA.id)}
+              onUpdateRepTarget={(ov) => onUpdateRepTarget(exerciseA.id, ov)}
             />
 
             <ExerciseCard
@@ -468,11 +528,14 @@ export function TodayView({
               lastSummary={
                 lastB ? { dateKey: lastB.session.dateKey, summary: lastB.summary } : null
               }
+              pr={exercisePRs[exerciseB.id]}
+              hasCustomTarget={Boolean(exerciseRepTargets[exerciseB.id])}
               levelUpSuggestion={state.settings.levelUpSuggestions[exerciseB.id]}
               onSelectWeight={(w) => onSelectWeight(exerciseB.id, w)}
               onStepWeight={(dir) => onStepWeight(exerciseB.id, dir)}
               onOpenSwap={() => onOpenSwap('B')}
               onDismissLevelUp={() => onDismissLevelUp(exerciseB.id)}
+              onUpdateRepTarget={(ov) => onUpdateRepTarget(exerciseB.id, ov)}
             />
 
             {selectedDay === 0 && exerciseB.id === 'chest-supported-incline-db-row' && (
@@ -527,20 +590,25 @@ export function TodayView({
                 </button>
               </div>
 
-              {/* 10-Min Default (with 5-Min Express option) */}
-              <div className="grid grid-cols-2 gap-1 rounded-[12px] bg-[#2C2C2E] p-1">
-                {([10, 5] as const).map((mins) => (
+              {/* Editable Duration (10m default, 5–15m options) */}
+              <div className="grid grid-cols-5 gap-1 rounded-[12px] bg-[#2C2C2E] p-1">
+                {DURATION_OPTIONS.map((mins) => (
                   <button
                     key={mins}
                     type="button"
-                    onClick={() => setOptionalDurationMinutes(mins)}
-                    className={`min-h-11 rounded-[9px] text-[13px] font-semibold transition ${
-                      optionalDurationMinutes === mins
+                    onClick={() =>
+                      onSetDayDuration({
+                        ...dayDuration,
+                        durationMinutes: mins,
+                      })
+                    }
+                    className={`min-h-10 rounded-[9px] text-[12px] font-semibold tabular-nums transition ${
+                      dayDuration.durationMinutes === mins
                         ? 'bg-[#48484A] text-white'
                         : 'text-[#8E8E93]'
                     }`}
                   >
-                    {mins} Minutes
+                    {mins}m
                   </button>
                 ))}
               </div>
@@ -590,16 +658,17 @@ export function TodayView({
               type="button"
               onClick={() => {
                 unlockAudio()
+                unlockVoice()
                 onStartStrengthTimer({
-                  durationMinutes: optionalDurationMinutes,
-                  includeRampUp: false,
+                  durationMinutes: dayDuration.durationMinutes,
+                  includeRampUp: dayDuration.includeRampUp,
                   format: dayConfig.defaultFormat,
                 })
               }}
               className="hidden h-[54px] w-full items-center justify-center gap-2 rounded-[16px] bg-[#0A84FF] px-5 text-[16px] font-semibold text-white transition active:opacity-75 md:flex"
             >
               <Play className="h-4 w-4 fill-current" />
-              <span>Start {optionalDurationMinutes}-Min Workout</span>
+              <span>Start {dayDuration.durationMinutes}-Min Workout</span>
             </button>
           </div>
 
@@ -613,9 +682,12 @@ export function TodayView({
               lastSummary={
                 lastA ? { dateKey: lastA.session.dateKey, summary: lastA.summary } : null
               }
+              pr={exercisePRs[exerciseA.id]}
+              hasCustomTarget={Boolean(exerciseRepTargets[exerciseA.id])}
               onSelectWeight={(w) => onSelectWeight(exerciseA.id, w)}
               onStepWeight={(dir) => onStepWeight(exerciseA.id, dir)}
               onOpenSwap={() => onOpenSwap('A')}
+              onUpdateRepTarget={(ov) => onUpdateRepTarget(exerciseA.id, ov)}
             />
 
             <ExerciseCard
@@ -626,11 +698,14 @@ export function TodayView({
               lastSummary={
                 lastB ? { dateKey: lastB.session.dateKey, summary: lastB.summary } : null
               }
+              pr={exercisePRs[exerciseB.id]}
+              hasCustomTarget={Boolean(exerciseRepTargets[exerciseB.id])}
               showWednesdayAbsQuickSwap={selectedDay === 3}
               onSelectWeight={(w) => onSelectWeight(exerciseB.id, w)}
               onStepWeight={(dir) => onStepWeight(exerciseB.id, dir)}
               onOpenSwap={() => onOpenSwap('B')}
               onQuickSwapExercise={(id) => onQuickSwapExercise('B', id)}
+              onUpdateRepTarget={(ov) => onUpdateRepTarget(exerciseB.id, ov)}
             />
           </div>
         </div>
@@ -644,22 +719,24 @@ export function TodayView({
               type="button"
               onClick={() => {
                 unlockAudio()
+                unlockVoice()
                 onStartStrengthTimer({
-                  durationMinutes: 10,
-                  includeRampUp: true,
+                  durationMinutes: dayDuration.durationMinutes,
+                  includeRampUp: dayDuration.includeRampUp,
                   format: dayConfig.defaultFormat,
                 })
               }}
               className="flex h-[54px] w-full items-center justify-center gap-2 rounded-[18px] bg-[#FF9F0A] px-5 text-[16px] font-semibold text-black shadow-lg shadow-black/50 transition active:opacity-75"
             >
               <Play className="h-4 w-4 fill-current" />
-              <span>Start 10-Min Workout</span>
+              <span>Start {dayDuration.durationMinutes}-Min Workout</span>
             </button>
           ) : isBikeDay ? (
             <button
               type="button"
               onClick={() => {
                 unlockAudio()
+                unlockVoice()
                 onStartBike(bikeMode, includeAbsFinisher ? selectedFinisher : undefined)
               }}
               className="flex h-[54px] w-full items-center justify-center gap-2 rounded-[18px] bg-[#0A84FF] px-5 text-[16px] font-semibold text-white shadow-lg shadow-black/50 transition active:opacity-75"
@@ -674,16 +751,17 @@ export function TodayView({
               type="button"
               onClick={() => {
                 unlockAudio()
+                unlockVoice()
                 onStartStrengthTimer({
-                  durationMinutes: optionalDurationMinutes,
-                  includeRampUp: false,
+                  durationMinutes: dayDuration.durationMinutes,
+                  includeRampUp: dayDuration.includeRampUp,
                   format: dayConfig.defaultFormat,
                 })
               }}
               className="flex h-[54px] w-full items-center justify-center gap-2 rounded-[18px] bg-[#0A84FF] px-5 text-[16px] font-semibold text-white shadow-lg shadow-black/50 transition active:opacity-75"
             >
               <Play className="h-4 w-4 fill-current" />
-              <span>Start {optionalDurationMinutes}-Min Workout</span>
+              <span>Start {dayDuration.durationMinutes}-Min Workout</span>
             </button>
           )}
         </div>

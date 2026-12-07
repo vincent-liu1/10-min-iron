@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   Bike,
   Check,
   Flame,
@@ -17,15 +18,26 @@ import {
   getTrainingWeekDateKeys,
   getTrainingWeekStart,
   parseDateKey,
+  toDateKey,
   WEEK_DAY_ORDER,
 } from '../data/schedule'
-import type { AppDataState, WorkoutSession } from '../types'
+import type { AppDataState, ExerciseCategory, WorkoutSession } from '../types'
 import {
   computeExercisePRs,
+  computeMuscleGroupBalance,
   getWeekSummary,
   type StreakStats,
 } from '../utils/overload'
 import { ProgressionChart } from './ProgressionChart'
+
+const MUSCLE_BAR_COLORS: Record<ExerciseCategory, string> = {
+  'upper-push': '#FF9F0A',
+  'upper-pull': '#30D158',
+  'arms-shoulders': '#BF5AF2',
+  'lower-quad': '#0A84FF',
+  'lower-hinge': '#FF453A',
+  core: '#64D2FF',
+}
 
 interface HistoryViewProps {
   state: AppDataState
@@ -43,13 +55,29 @@ export function HistoryView({
   onDeleteSession,
 }: HistoryViewProps) {
   const [weeksToShow, setWeeksToShow] = useState(4)
+  const [balanceWindow, setBalanceWindow] = useState<'week' | 'month'>('week')
   const [prFilter, setPrFilter] = useState<PRFilter>('all')
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const customExercises = state.settings.customExercises
 
   const currentWeekStart = useMemo(
     () => getTrainingWeekStart(parseDateKey(todayKey)),
     [todayKey],
   )
+
+  const muscleBalance = useMemo(() => {
+    const startKey =
+      balanceWindow === 'week'
+        ? toDateKey(currentWeekStart)
+        : toDateKey(addDays(currentWeekStart, -21))
+    const endKey = toDateKey(addDays(currentWeekStart, 6))
+    return computeMuscleGroupBalance(
+      state.sessions,
+      startKey,
+      endKey,
+      customExercises,
+    )
+  }, [balanceWindow, currentWeekStart, state.sessions, customExercises])
 
   const calendarWeeks = useMemo(() => {
     const result = []
@@ -72,16 +100,16 @@ export function HistoryView({
   }, [state.sessions])
 
   const prsList = useMemo(() => {
-    const map = computeExercisePRs(state.sessions)
+    const map = computeExercisePRs(state.sessions, customExercises)
     return Object.values(map)
-      .map((pr) => ({ pr, def: getExercise(pr.exerciseId) }))
+      .map((pr) => ({ pr, def: getExercise(pr.exerciseId, customExercises) }))
       .filter(({ def }) => {
         if (prFilter === 'bowflex') return isBowflexEquipment(def.equipment)
         if (prFilter === 'calisthenics') return !isBowflexEquipment(def.equipment)
         return true
       })
       .sort((a, b) => b.pr.dateKey.localeCompare(a.pr.dateKey))
-  }, [state.sessions, prFilter])
+  }, [state.sessions, prFilter, customExercises])
 
   const sortedSessions = useMemo(
     () => [...state.sessions].sort((a, b) => b.completedAt - a.completedAt),
@@ -248,11 +276,109 @@ export function HistoryView({
               </span>
             </div>
           </section>
+
+          {/* Weekly Muscle-Group Balance */}
+          <section className="ios-card p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <BarChart3 className="h-4 w-4 text-[#FF9F0A]" />
+                <h2 className="font-display text-[17px] font-semibold text-white">
+                  Muscle Balance
+                </h2>
+              </div>
+              <div className="flex gap-0.5 rounded-[10px] bg-[#2C2C2E] p-0.5 text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setBalanceWindow('week')}
+                  className={`rounded-[8px] px-2.5 py-1 transition ${
+                    balanceWindow === 'week'
+                      ? 'bg-[#48484A] text-white'
+                      : 'text-[#8E8E93]'
+                  }`}
+                >
+                  This Wk
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBalanceWindow('month')}
+                  className={`rounded-[8px] px-2.5 py-1 transition ${
+                    balanceWindow === 'month'
+                      ? 'bg-[#48484A] text-white'
+                      : 'text-[#8E8E93]'
+                  }`}
+                >
+                  4 Wks
+                </button>
+              </div>
+            </div>
+
+            {muscleBalance.totalWorkingSets === 0 ? (
+              <p className="mt-3 py-4 text-center text-[13px] text-[#8E8E93]">
+                Log workouts to track working sets and volume across every muscle group.
+              </p>
+            ) : (
+              <>
+                <div className="mt-2.5 flex items-center justify-between text-[12px] text-[#8E8E93] tabular-nums">
+                  <span>
+                    <strong className="font-semibold text-white">
+                      {muscleBalance.totalWorkingSets}
+                    </strong>{' '}
+                    working sets
+                  </span>
+                  {muscleBalance.totalVolumeLbs > 0 && (
+                    <span>
+                      <strong className="font-semibold text-[#FF9F0A]">
+                        {muscleBalance.totalVolumeLbs.toLocaleString()}
+                      </strong>{' '}
+                      lbs moved
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-3 space-y-2.5">
+                  {muscleBalance.items.map((item) => {
+                    const widthPct =
+                      item.workingSets === 0
+                        ? 0
+                        : Math.max(8, (item.workingSets / muscleBalance.maxSets) * 100)
+                    return (
+                      <div key={item.category} className="space-y-1">
+                        <div className="flex items-center justify-between text-[12px]">
+                          <span className="font-medium text-[#EBEBF5]/90">
+                            {item.label}
+                          </span>
+                          <span className="text-[#8E8E93] tabular-nums">
+                            {item.workingSets}{' '}
+                            {item.workingSets === 1 ? 'set' : 'sets'}
+                            {item.totalVolumeLbs > 0
+                              ? ` · ${item.totalVolumeLbs.toLocaleString()} lbs`
+                              : ''}
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-[#2C2C2E]">
+                          <div
+                            className="h-full rounded-full transition-all duration-300"
+                            style={{
+                              width: `${widthPct}%`,
+                              backgroundColor: MUSCLE_BAR_COLORS[item.category],
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </>
+            )}
+          </section>
         </div>
 
         {/* RIGHT PANE: Progression Chart + Personal Records + Workout Log */}
         <div className="space-y-4">
-          <ProgressionChart sessions={state.sessions} />
+          <ProgressionChart
+            sessions={state.sessions}
+            customExercises={customExercises}
+          />
 
           <section className="ios-card p-4">
             <div className="flex items-center justify-between gap-2">
@@ -300,21 +426,27 @@ export function HistoryView({
                         <div className="truncate text-[14px] font-semibold text-white">
                           {def.name}
                         </div>
-                        <div className="text-[12px] text-[#8E8E93]">
+                        <div className="text-[12px] text-[#8E8E93] tabular-nums">
                           Best day: {pr.bestSessionTotal}
-                          {isSec ? 's' : def.perLegSet ? ' reps/leg' : ' reps'} ·{' '}
-                          {formatShortDate(pr.dateKey)}
+                          {isSec ? 's' : def.perLegSet ? ' reps/leg' : ' reps'}
+                          {usesBowflex && pr.bestSessionVolume
+                            ? ` · ${pr.bestSessionVolume.toLocaleString()} lbs vol`
+                            : ''}{' '}
+                          · {formatShortDate(pr.dateKey)}
                         </div>
                       </div>
                       <div className="shrink-0 text-right tabular-nums">
                         {usesBowflex && pr.bestWeight !== undefined ? (
                           <>
                             <div className="text-[14px] font-semibold text-[#FF9F0A]">
-                              {formatDialWeight(def, pr.bestWeight)}
+                              {formatDialWeight(def, pr.bestWeight)} ×{' '}
+                              {pr.repsAtBestWeight ?? pr.bestSingleSetValue}
                             </div>
-                            <div className="text-[12px] text-[#8E8E93]">
-                              × {pr.repsAtBestWeight ?? pr.bestSingleSetValue}
-                            </div>
+                            {pr.bestEstimated1RM ? (
+                              <div className="text-[11px] font-medium text-[#30D158]">
+                                Est. 1RM {pr.bestEstimated1RM} lbs
+                              </div>
+                            ) : null}
                           </>
                         ) : (
                           <>
@@ -445,7 +577,7 @@ export function HistoryView({
                       {session.exercises.length > 0 && (
                         <div className="mt-2 space-y-1 text-[12px] text-[#EBEBF5]/75">
                           {session.exercises.map((exSum) => {
-                            const def = getExercise(exSum.exerciseId)
+                            const def = getExercise(exSum.exerciseId, customExercises)
                             const isSec = def.trackingUnit === 'seconds'
                             return (
                               <div
@@ -471,7 +603,7 @@ export function HistoryView({
 
                       {session.absFinisherId && session.absFinisherSeconds && (
                         <div className="mt-1.5 text-[11px] font-medium text-[#30D158]">
-                          + {getExercise(session.absFinisherId).shortName} (
+                          + {getExercise(session.absFinisherId, customExercises).shortName} (
                           {formatDuration(session.absFinisherSeconds)})
                         </div>
                       )}

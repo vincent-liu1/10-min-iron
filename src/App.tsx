@@ -11,7 +11,6 @@ import { QuickLogModal } from './components/QuickLogModal'
 import { SettingsView } from './components/SettingsView'
 import { SwapModal } from './components/SwapModal'
 import { TodayView } from './components/TodayView'
-import { getExercise } from './data/exercises'
 import {
   DEFAULT_SCHEDULE,
   formatDuration,
@@ -26,10 +25,11 @@ import type {
   ActiveWorkoutCheckpoint,
   BikeMode,
   DayOfWeek,
+  SessionDurationMinutes,
   StrengthFormat,
   WorkoutSession,
 } from './types'
-import { unlockAudio } from './utils/audio'
+import { unlockAudio, unlockVoice } from './utils/audio'
 import {
   calculateStreakStats,
   getLastExerciseSummary,
@@ -39,7 +39,7 @@ import { clearActiveCheckpoint, loadActiveCheckpoint } from './utils/storage'
 
 interface ActiveStrengthLaunch {
   dayOfWeek: DayOfWeek
-  durationMinutes: 5 | 10
+  durationMinutes: SessionDurationMinutes
   includeRampUp: boolean
   format: StrengthFormat
   checkpoint?: ActiveWorkoutCheckpoint | null
@@ -55,13 +55,20 @@ interface ActiveBikeLaunch {
 export default function App() {
   const {
     state,
+    getResolvedExercise,
     getDayConfig,
+    getDayDuration,
     getExerciseWeight,
     setExerciseWeight,
     stepExerciseWeight,
     setDayFormat,
+    setDayDuration,
+    setDayTitle,
     swapDayExercise,
     resetDayExercises,
+    saveCustomExercise,
+    deleteCustomExercise,
+    setExerciseRepTarget,
     recordSession,
     updateSession,
     deleteSession,
@@ -69,6 +76,7 @@ export default function App() {
     setDayKind,
     resetScheduleDefaults,
     setDefaultMuted,
+    setVoiceCuesEnabled,
     setRestTimerSeconds,
     setAutoRestOnLog,
     setDefaultAbsFinisher,
@@ -164,6 +172,7 @@ export default function App() {
   const handleResumeCheckpoint = () => {
     if (!savedCheckpoint) return
     unlockAudio()
+    unlockVoice()
     setSelectedDay(savedCheckpoint.dayOfWeek)
     setActiveStrength({
       dayOfWeek: savedCheckpoint.dayOfWeek,
@@ -294,6 +303,7 @@ export default function App() {
               todayDay={todayDay}
               todayKey={todayKey}
               dayConfig={dayConfig}
+              dayDuration={getDayDuration(selectedDay)}
               state={state}
               muted={muted}
               onJumpToToday={() => setSelectedDay(todayDay)}
@@ -302,6 +312,8 @@ export default function App() {
               onSelectWeight={setExerciseWeight}
               onStepWeight={stepExerciseWeight}
               onSetFormat={(fmt) => setDayFormat(selectedDay, fmt)}
+              onSetDayDuration={(override) => setDayDuration(selectedDay, override)}
+              onUpdateRepTarget={setExerciseRepTarget}
               onOpenSwap={(slot) => setSwapSlot(slot)}
               onQuickSwapExercise={(slot, exId) =>
                 swapDayExercise(selectedDay, slot, exId)
@@ -351,10 +363,14 @@ export default function App() {
             state={state}
             pwa={pwa}
             onSetDayKind={setDayKind}
+            onSetDayTitle={setDayTitle}
             onResetScheduleDefaults={resetScheduleDefaults}
             onSetDefaultMuted={handleToggleDefaultMuted}
+            onSetVoiceCuesEnabled={setVoiceCuesEnabled}
             onSetRestTimerSeconds={setRestTimerSeconds}
             onSetAutoRestOnLog={setAutoRestOnLog}
+            onSaveCustomExercise={saveCustomExercise}
+            onDeleteCustomExercise={deleteCustomExercise}
             onImportState={importState}
             onResetAllData={() => {
               resetAllData()
@@ -376,11 +392,14 @@ export default function App() {
           pairedExerciseId={
             swapSlot === 'A' ? dayConfig.exerciseBId : dayConfig.exerciseAId
           }
+          customExercises={state.settings.customExercises}
           isCustomized={Boolean(state.settings.customDayExercises[selectedDay])}
           onSelect={(newId) => {
             swapDayExercise(selectedDay, swapSlot, newId)
             setSwapSlot(null)
           }}
+          onSaveCustomExercise={saveCustomExercise}
+          onDeleteCustomExercise={deleteCustomExercise}
           onResetDayDefaults={() => resetDayExercises(selectedDay)}
           onClose={() => setSwapSlot(null)}
         />
@@ -394,8 +413,8 @@ export default function App() {
           dayKind={dayConfig.kind}
           todayKey={todayKey}
           format={dayConfig.defaultFormat}
-          exerciseA={getExercise(dayConfig.exerciseAId)}
-          exerciseB={getExercise(dayConfig.exerciseBId)}
+          exerciseA={getResolvedExercise(dayConfig.exerciseAId)}
+          exerciseB={getResolvedExercise(dayConfig.exerciseBId)}
           initialWeightA={getExerciseWeight(dayConfig.exerciseAId)}
           initialWeightB={getExerciseWeight(dayConfig.exerciseBId)}
           lastSummaryA={quickLogLastA}
@@ -412,8 +431,8 @@ export default function App() {
           dayTitle={`${activeStrengthConfig.label} — ${activeStrengthConfig.title}`}
           dayKind={activeStrengthConfig.kind}
           dateKey={activeStrength.checkpoint?.dateKey ?? todayKey}
-          exerciseA={getExercise(activeStrengthConfig.exerciseAId)}
-          exerciseB={getExercise(activeStrengthConfig.exerciseBId)}
+          exerciseA={getResolvedExercise(activeStrengthConfig.exerciseAId)}
+          exerciseB={getResolvedExercise(activeStrengthConfig.exerciseBId)}
           weightA={
             activeStrength.checkpoint?.weightA ??
             getExerciseWeight(activeStrengthConfig.exerciseAId)
@@ -433,6 +452,10 @@ export default function App() {
           initialCheckpoint={activeStrength.checkpoint}
           muted={muted}
           onToggleMute={() => setMuted((m) => !m)}
+          voiceCuesEnabled={state.settings.voiceCuesEnabled}
+          onToggleVoiceCues={() =>
+            setVoiceCuesEnabled(!state.settings.voiceCuesEnabled)
+          }
           onComplete={handleSessionCompleted}
           onCancel={() => {
             setSavedCheckpoint(null)
@@ -451,6 +474,10 @@ export default function App() {
           defaultAbsFinisher={activeBike.absFinisher}
           muted={muted}
           onToggleMute={() => setMuted((m) => !m)}
+          voiceCuesEnabled={state.settings.voiceCuesEnabled}
+          onToggleVoiceCues={() =>
+            setVoiceCuesEnabled(!state.settings.voiceCuesEnabled)
+          }
           onComplete={handleSessionCompleted}
           onCancel={() => setActiveBike(null)}
         />
@@ -462,6 +489,7 @@ export default function App() {
           session={completedSummary.session}
           insights={completedSummary.insights}
           streakStats={streakStats}
+          customExercises={state.settings.customExercises}
           onUpdateSession={handleUpdateCompletedSummarySession}
           onClose={() => setCompletedSummary(null)}
         />

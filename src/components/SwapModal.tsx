@@ -1,6 +1,8 @@
 import {
   AlertTriangle,
   Check,
+  Pencil,
+  Plus,
   RotateCcw,
   X,
 } from 'lucide-react'
@@ -10,8 +12,9 @@ import {
   hasBowflexDialConflict,
   isBowflexEquipment,
 } from '../data/bowflex'
-import { CATEGORY_LABELS, EXERCISES, getExercise } from '../data/exercises'
+import { CATEGORY_LABELS, getAllExercises, getExercise } from '../data/exercises'
 import type { DayKind, DayOfWeek, ExerciseDefinition } from '../types'
+import { CustomExerciseModal } from './CustomExerciseModal'
 
 interface SwapModalProps {
   dayOfWeek: DayOfWeek
@@ -19,8 +22,11 @@ interface SwapModalProps {
   slot: 'A' | 'B'
   currentExerciseId: string
   pairedExerciseId: string
+  customExercises: ExerciseDefinition[]
   isCustomized: boolean
   onSelect: (exerciseId: string) => void
+  onSaveCustomExercise: (exercise: ExerciseDefinition) => void
+  onDeleteCustomExercise: (exerciseId: string) => void
   onResetDayDefaults: () => void
   onClose: () => void
 }
@@ -31,16 +37,22 @@ export function SwapModal({
   slot,
   currentExerciseId,
   pairedExerciseId,
+  customExercises,
   isCustomized,
   onSelect,
+  onSaveCustomExercise,
+  onDeleteCustomExercise,
   onResetDayDefaults,
   onClose,
 }: SwapModalProps) {
-  const currentEx = getExercise(currentExerciseId)
-  const pairedEx = getExercise(pairedExerciseId)
+  const currentEx = getExercise(currentExerciseId, customExercises)
+  const pairedEx = getExercise(pairedExerciseId, customExercises)
   const [showAllCategories, setShowAllCategories] = useState(false)
+  const [creatingCustom, setCreatingCustom] = useState(false)
+  const [editingCustom, setEditingCustom] = useState<ExerciseDefinition | null>(null)
 
-  const candidates = EXERCISES.filter((ex) => ex.id !== pairedExerciseId)
+  const allExercises = getAllExercises(customExercises)
+  const candidates = allExercises.filter((ex) => ex.id !== pairedExerciseId)
   const matchingCategory = candidates.filter((ex) => ex.category === currentEx.category)
   const otherCategories = candidates.filter((ex) => ex.category !== currentEx.category)
   const isSundayPullSlot = dayOfWeek === 0 && (slot === 'B' || currentEx.category === 'upper-pull')
@@ -51,11 +63,9 @@ export function SwapModal({
     const hasConflict = hasBowflexDialConflict(ex, pairedEx)
 
     return (
-      <button
+      <div
         key={ex.id}
-        type="button"
-        onClick={() => onSelect(ex.id)}
-        className={`w-full rounded-[16px] border p-3.5 text-left transition active:bg-[#2C2C2E] ${
+        className={`w-full rounded-[16px] border p-3.5 text-left transition ${
           isCurrent
             ? 'border-[#FF9F0A]/60 bg-[#FF9F0A]/12'
             : hasConflict
@@ -64,12 +74,21 @@ export function SwapModal({
         }`}
       >
         <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={() => onSelect(ex.id)}
+            className="min-w-0 flex-1 text-left"
+          >
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium">
               <span className="text-[#8E8E93]">
                 {EQUIPMENT_SHORT_LABELS[ex.equipment]}
               </span>
-              {ex.kidSafe && (
+              {ex.isCustom && (
+                <span className="rounded-full bg-[#BF5AF2]/20 px-1.5 py-0.2 text-[10px] font-semibold text-[#BF5AF2]">
+                  Custom
+                </span>
+              )}
+              {ex.kidSafe && !ex.isCustom && (
                 <span className="text-[#64D2FF]">· Bodyweight</span>
               )}
               {!hasConflict && isBowflexEquipment(ex.equipment) && dayKind === 'core' && (
@@ -82,13 +101,25 @@ export function SwapModal({
             <div className="mt-0.5 text-[12px] text-[#8E8E93]">
               {ex.cues.slice(0, 2).join(' · ')}
             </div>
-          </div>
+          </button>
 
-          {isCurrent && (
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#FF9F0A] text-black">
-              <Check className="h-3.5 w-3.5 stroke-[3]" />
-            </span>
-          )}
+          <div className="flex shrink-0 items-center gap-1.5">
+            {ex.isCustom && (
+              <button
+                type="button"
+                onClick={() => setEditingCustom(ex)}
+                aria-label={`Edit ${ex.name}`}
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-[#2C2C2E] text-[#8E8E93] active:text-white"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {isCurrent && (
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#FF9F0A] text-black">
+                <Check className="h-3.5 w-3.5 stroke-[3]" />
+              </span>
+            )}
+          </div>
         </div>
 
         {hasConflict && (
@@ -99,7 +130,7 @@ export function SwapModal({
             </span>
           </div>
         )}
-      </button>
+      </div>
     )
   }
 
@@ -198,8 +229,18 @@ export function SwapModal({
           )}
 
           <div>
-            <div className="mb-2 px-1 text-[12px] font-medium text-[#8E8E93]">
-              {CATEGORY_LABELS[currentEx.category]}
+            <div className="mb-2 flex items-center justify-between px-1">
+              <span className="text-[12px] font-medium text-[#8E8E93]">
+                {CATEGORY_LABELS[currentEx.category]}
+              </span>
+              <button
+                type="button"
+                onClick={() => setCreatingCustom(true)}
+                className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#FF9F0A] active:opacity-60"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>New Custom Exercise</span>
+              </button>
             </div>
             <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
               {matchingCategory.map(renderExerciseOption)}
@@ -241,6 +282,29 @@ export function SwapModal({
           </div>
         )}
       </div>
+
+      {(creatingCustom || editingCustom) && (
+        <CustomExerciseModal
+          initialExercise={editingCustom}
+          defaultCategory={currentEx.category}
+          onSave={(saved) => {
+            onSaveCustomExercise(saved)
+            setCreatingCustom(false)
+            setEditingCustom(null)
+            if (!editingCustom) {
+              onSelect(saved.id)
+            }
+          }}
+          onDelete={(id) => {
+            onDeleteCustomExercise(id)
+            setEditingCustom(null)
+          }}
+          onClose={() => {
+            setCreatingCustom(false)
+            setEditingCustom(null)
+          }}
+        />
+      )}
     </div>
   )
 }

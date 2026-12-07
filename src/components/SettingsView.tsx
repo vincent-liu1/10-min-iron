@@ -1,7 +1,11 @@
 import {
   AlertTriangle,
+  AudioLines,
+  Check,
   Download,
+  FileSpreadsheet,
   Minus,
+  Pencil,
   Plus,
   RotateCcw,
   Trash2,
@@ -9,21 +13,42 @@ import {
   Volume2,
 } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { EQUIPMENT_SHORT_LABELS } from '../data/bowflex'
+import { CATEGORY_LABELS } from '../data/exercises'
 import { DEFAULT_SCHEDULE, toDateKey, WEEK_DAY_ORDER } from '../data/schedule'
 import type { PWAInstallState } from '../hooks/usePWAInstall'
-import type { AppDataState, DayKind, DayOfWeek } from '../types'
-import { playTransitionChime, unlockAudio } from '../utils/audio'
-import { exportBackupJson, parseImportBackupJson } from '../utils/storage'
+import type {
+  AppDataState,
+  DayKind,
+  DayOfWeek,
+  ExerciseDefinition,
+} from '../types'
+import {
+  playTransitionChime,
+  speakCue,
+  unlockAudio,
+  unlockVoice,
+} from '../utils/audio'
+import {
+  exportBackupJson,
+  exportWorkoutsCsv,
+  parseImportBackupJson,
+} from '../utils/storage'
+import { CustomExerciseModal } from './CustomExerciseModal'
 import { InstallAppCard } from './InstallAppCard'
 
 interface SettingsViewProps {
   state: AppDataState
   pwa: PWAInstallState
   onSetDayKind: (day: DayOfWeek, kind: DayKind) => void
+  onSetDayTitle: (day: DayOfWeek, title: string | null) => void
   onResetScheduleDefaults: () => void
   onSetDefaultMuted: (muted: boolean) => void
+  onSetVoiceCuesEnabled: (enabled: boolean) => void
   onSetRestTimerSeconds: (seconds: number) => void
   onSetAutoRestOnLog: (enabled: boolean) => void
+  onSaveCustomExercise: (exercise: ExerciseDefinition) => void
+  onDeleteCustomExercise: (exerciseId: string) => void
   onImportState: (next: AppDataState) => void
   onResetAllData: () => void
 }
@@ -32,10 +57,14 @@ export function SettingsView({
   state,
   pwa,
   onSetDayKind,
+  onSetDayTitle,
   onResetScheduleDefaults,
   onSetDefaultMuted,
+  onSetVoiceCuesEnabled,
   onSetRestTimerSeconds,
   onSetAutoRestOnLog,
+  onSaveCustomExercise,
+  onDeleteCustomExercise,
   onImportState,
   onResetAllData,
 }: SettingsViewProps) {
@@ -45,6 +74,10 @@ export function SettingsView({
     text: string
   } | null>(null)
   const [confirmReset, setConfirmReset] = useState(false)
+  const [creatingCustom, setCreatingCustom] = useState(false)
+  const [editingCustom, setEditingCustom] = useState<ExerciseDefinition | null>(null)
+  const [editingDayTitle, setEditingDayTitle] = useState<DayOfWeek | null>(null)
+  const [dayTitleDraft, setDayTitleDraft] = useState<string>('')
 
   const coreCount = WEEK_DAY_ORDER.filter(
     (dow) => state.settings.dayKinds[dow] === 'core',
@@ -64,6 +97,23 @@ export function SettingsView({
     setStatusMessage({
       type: 'success',
       text: 'Backup JSON saved to Downloads.',
+    })
+  }
+
+  const handleExportCsv = () => {
+    const csv = exportWorkoutsCsv(state.sessions, state.settings.customExercises)
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `10-min-iron-workouts-${toDateKey(new Date())}.csv`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+    setStatusMessage({
+      type: 'success',
+      text: `Exported ${state.sessions.length} ${state.sessions.length === 1 ? 'session' : 'sessions'} to CSV.`,
     })
   }
 
@@ -196,28 +246,71 @@ export function SettingsView({
                 </button>
               </div>
 
-              {/* Test Sound */}
-              <button
-                type="button"
-                onClick={() => {
-                  unlockAudio()
-                  playTransitionChime(false)
-                }}
-                className="flex min-h-12 w-full items-center justify-center gap-2 py-2.5 text-[14px] font-semibold text-[#0A84FF] active:opacity-60"
-              >
-                <Volume2 className="h-4 w-4" />
-                <span>Test Timer Chime</span>
-              </button>
+              {/* Spoken Voice Cues Toggle */}
+              <div className="flex items-center justify-between gap-3 py-3">
+                <div>
+                  <div className="text-[14px] font-medium text-white">
+                    Spoken Voice Cues
+                  </div>
+                  <div className="text-[12px] text-[#8E8E93]">
+                    Announces exercise switches, sprints &amp; rest timers
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={state.settings.voiceCuesEnabled}
+                  onClick={() => {
+                    unlockVoice()
+                    onSetVoiceCuesEnabled(!state.settings.voiceCuesEnabled)
+                  }}
+                  className={`relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors ${
+                    state.settings.voiceCuesEnabled ? 'bg-[#30D158]' : 'bg-[#39393D]'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-[2px] left-[2px] h-[27px] w-[27px] rounded-full bg-white shadow transition-transform ${
+                      state.settings.voiceCuesEnabled ? 'translate-x-[20px]' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Test Sound & Voice */}
+              <div className="grid grid-cols-2 divide-x divide-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    unlockAudio()
+                    playTransitionChime(false)
+                  }}
+                  className="flex min-h-12 items-center justify-center gap-1.5 py-2.5 text-[13px] font-semibold text-[#0A84FF] active:opacity-60"
+                >
+                  <Volume2 className="h-4 w-4" />
+                  <span>Test Chime</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    unlockVoice()
+                    speakCue('Minute 2. Barbell Row', false, true)
+                  }}
+                  className="flex min-h-12 items-center justify-center gap-1.5 py-2.5 text-[13px] font-semibold text-[#64D2FF] active:opacity-60"
+                >
+                  <AudioLines className="h-4 w-4" />
+                  <span>Test Voice</span>
+                </button>
+              </div>
             </div>
           </section>
 
-          {/* Local Backup & Reset */}
+          {/* Local Backup, CSV Export & Reset */}
           <section className="ios-card p-4">
             <h2 className="font-display text-[15px] font-semibold text-white">
-              Backup &amp; Storage
+              Backup &amp; Export
             </h2>
             <p className="mt-1 text-[12px] text-[#8E8E93]">
-              All logs are stored locally on this device. Export JSON anytime to transfer or back up.
+              All logs stay local on this device. Export CSV for Sheets/Excel or JSON for full restore.
             </p>
 
             {statusMessage && (
@@ -232,14 +325,23 @@ export function SettingsView({
               </div>
             )}
 
-            <div className="mt-3 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-[12px] bg-[#FF9F0A]/15 px-3 text-[13px] font-semibold text-[#FF9F0A] active:bg-[#FF9F0A]/25"
+            >
+              <FileSpreadsheet className="h-4 w-4" />
+              <span>Export Workouts CSV ({state.sessions.length})</span>
+            </button>
+
+            <div className="mt-2 grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={handleExport}
                 className="flex h-11 items-center justify-center gap-2 rounded-[12px] bg-[#2C2C2E] px-3 text-[13px] font-semibold text-white active:bg-[#3A3A3C]"
               >
                 <Download className="h-4 w-4 text-[#30D158]" />
-                <span>Export JSON</span>
+                <span>Backup JSON</span>
               </button>
 
               <button
@@ -248,7 +350,7 @@ export function SettingsView({
                 className="flex h-11 items-center justify-center gap-2 rounded-[12px] bg-[#2C2C2E] px-3 text-[13px] font-semibold text-white active:bg-[#3A3A3C]"
               >
                 <Upload className="h-4 w-4 text-[#0A84FF]" />
-                <span>Import JSON</span>
+                <span>Restore JSON</span>
               </button>
               <input
                 ref={fileInputRef}
@@ -338,18 +440,60 @@ export function SettingsView({
               {WEEK_DAY_ORDER.map((dow) => {
                 const base = DEFAULT_SCHEDULE[dow]
                 const kind = state.settings.dayKinds[dow] ?? base.kind
+                const activeTitle = state.settings.customDayTitles[dow]?.trim() || base.title
+                const isEditingTitle = editingDayTitle === dow
                 return (
                   <div
                     key={dow}
                     className="flex items-center justify-between gap-2 py-2.5"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="text-[14px] font-medium text-white">
                         {base.label}
                       </div>
-                      <div className="text-[11px] text-[#8E8E93]">{base.title}</div>
+                      {isEditingTitle ? (
+                        <div className="mt-1 flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={dayTitleDraft}
+                            onChange={(e) => setDayTitleDraft(e.target.value)}
+                            maxLength={32}
+                            autoFocus
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                onSetDayTitle(dow, dayTitleDraft)
+                                setEditingDayTitle(null)
+                              }
+                            }}
+                            className="w-full max-w-[160px] rounded-[8px] bg-[#2C2C2E] px-2 py-1 text-[12px] text-white outline-none ring-1 ring-[#FF9F0A]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSetDayTitle(dow, dayTitleDraft)
+                              setEditingDayTitle(null)
+                            }}
+                            aria-label="Save day title"
+                            className="flex h-6 w-6 items-center justify-center rounded-full bg-[#30D158] text-black"
+                          >
+                            <Check className="h-3.5 w-3.5 stroke-[3]" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingDayTitle(dow)
+                            setDayTitleDraft(activeTitle)
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] text-[#8E8E93] active:text-white"
+                        >
+                          <span className="truncate">{activeTitle}</span>
+                          <Pencil className="h-2.5 w-2.5 shrink-0 opacity-70" />
+                        </button>
+                      )}
                     </div>
-                    <div className="flex rounded-[10px] bg-[#2C2C2E] p-0.5">
+                    <div className="flex shrink-0 rounded-[10px] bg-[#2C2C2E] p-0.5">
                       <button
                         type="button"
                         onClick={() => onSetDayKind(dow, 'core')}
@@ -378,8 +522,90 @@ export function SettingsView({
               })}
             </div>
           </section>
+
+          {/* Custom Exercises Library */}
+          <section className="ios-card overflow-hidden">
+            <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
+              <div>
+                <h2 className="font-display text-[15px] font-semibold text-white">
+                  Custom Exercises
+                </h2>
+                <p className="text-[12px] text-[#8E8E93]">
+                  Add bilateral lifts available in Swap &amp; PRs
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCreatingCustom(true)}
+                className="inline-flex h-8 items-center gap-1 rounded-full bg-[#FF9F0A] px-3 text-[12px] font-semibold text-black active:opacity-75"
+              >
+                <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                <span>Add</span>
+              </button>
+            </div>
+
+            {state.settings.customExercises.length === 0 ? (
+              <p className="px-4 py-5 text-center text-[12px] text-[#8E8E93]">
+                No custom exercises yet. Tap Add or create one right from any Swap sheet.
+              </p>
+            ) : (
+              <div className="divide-y divide-white/[0.08] px-4">
+                {state.settings.customExercises.map((ex) => (
+                  <div
+                    key={ex.id}
+                    className="flex items-center justify-between gap-2 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-[14px] font-medium text-white">
+                        {ex.name}
+                      </div>
+                      <div className="text-[11px] text-[#8E8E93]">
+                        {CATEGORY_LABELS[ex.category]} · {EQUIPMENT_SHORT_LABELS[ex.equipment]} · Target {ex.levelUpRepTarget ?? ex.defaultRepsPerSet}
+                        {ex.trackingUnit === 'seconds' ? 's' : 'r'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEditingCustom(ex)}
+                      className="flex h-8 items-center gap-1 rounded-full bg-[#2C2C2E] px-2.5 text-[11px] font-semibold text-white active:bg-[#3A3A3C]"
+                    >
+                      <Pencil className="h-3 w-3 text-[#8E8E93]" />
+                      <span>Edit</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
         </div>
       </div>
+
+      {(creatingCustom || editingCustom) && (
+        <CustomExerciseModal
+          initialExercise={editingCustom}
+          onSave={(saved) => {
+            onSaveCustomExercise(saved)
+            setCreatingCustom(false)
+            setEditingCustom(null)
+            setStatusMessage({
+              type: 'success',
+              text: `Saved custom exercise "${saved.name}".`,
+            })
+          }}
+          onDelete={(id) => {
+            onDeleteCustomExercise(id)
+            setEditingCustom(null)
+            setStatusMessage({
+              type: 'success',
+              text: 'Custom exercise deleted.',
+            })
+          }}
+          onClose={() => {
+            setCreatingCustom(false)
+            setEditingCustom(null)
+          }}
+        />
+      )}
     </div>
   )
 }

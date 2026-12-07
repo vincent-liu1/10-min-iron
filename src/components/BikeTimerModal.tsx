@@ -1,4 +1,5 @@
 import {
+  AudioLines,
   Check,
   Flame,
   Pause,
@@ -19,7 +20,10 @@ import {
   playRecoverCue,
   playSprintCue,
   playTransitionChime,
+  speakCue,
+  stopVoice,
   unlockAudio,
+  unlockVoice,
 } from '../utils/audio'
 
 interface BikeSegment {
@@ -80,6 +84,8 @@ interface BikeTimerModalProps {
   defaultAbsFinisher: AbsFinisherId
   muted: boolean
   onToggleMute: () => void
+  voiceCuesEnabled: boolean
+  onToggleVoiceCues: () => void
   onComplete: (session: WorkoutSession) => void
   onCancel: () => void
 }
@@ -94,6 +100,8 @@ export function BikeTimerModal({
   defaultAbsFinisher,
   muted,
   onToggleMute,
+  voiceCuesEnabled,
+  onToggleVoiceCues,
   onComplete,
   onCancel,
 }: BikeTimerModalProps) {
@@ -114,13 +122,25 @@ export function BikeTimerModal({
 
   const lastTickRef = useRef<number>(0)
   const lastCueRef = useRef<string>('')
+  const lastVoiceCueRef = useRef<string>('')
   const lastSegmentRef = useRef<string>('warmup')
   const mutedRef = useRef<boolean>(muted)
+  const voiceRef = useRef<boolean>(voiceCuesEnabled)
   const finishedOnceRef = useRef<boolean>(false)
 
   useEffect(() => {
     mutedRef.current = muted
+    if (muted) stopVoice()
   }, [muted])
+
+  useEffect(() => {
+    voiceRef.current = voiceCuesEnabled
+    if (!voiceCuesEnabled) stopVoice()
+  }, [voiceCuesEnabled])
+
+  useEffect(() => {
+    return () => stopVoice()
+  }, [])
 
   const { isLocked } = useWakeLock(isRunning && stage !== 'bike-done' && stage !== 'abs-done')
 
@@ -169,11 +189,26 @@ export function BikeTimerModal({
               lastSegmentRef.current = current.segment.id
               if (current.segment.kind === 'sprint') {
                 playSprintCue(mutedRef.current)
-              } else if (
-                current.segment.kind === 'recover' ||
-                current.segment.kind === 'cooldown'
-              ) {
+                speakCue(
+                  `Sprint ${current.segment.roundNumber ?? ''} of 6. Push!`,
+                  mutedRef.current,
+                  voiceRef.current,
+                )
+              } else if (current.segment.kind === 'recover') {
                 playRecoverCue(mutedRef.current)
+                speakCue('Easy spin', mutedRef.current, voiceRef.current)
+              } else if (current.segment.kind === 'cooldown') {
+                playRecoverCue(mutedRef.current)
+                speakCue('Cool down. Great sprints.', mutedRef.current, voiceRef.current)
+              }
+            } else if (
+              current.segment.kind === 'warmup' &&
+              segRemCeil === 10
+            ) {
+              const vKey = 'hiit-warmup-10'
+              if (lastVoiceCueRef.current !== vKey) {
+                lastVoiceCueRef.current = vKey
+                speakCue('10 seconds to sprint 1', mutedRef.current, voiceRef.current)
               }
             } else if (segRemCeil >= 1 && segRemCeil <= 3 && next < totalBikeSec * 1000) {
               const cueKey = `hiit-${current.segment.id}-${segRemCeil}`
@@ -184,6 +219,13 @@ export function BikeTimerModal({
             }
           } else {
             const remCeil = Math.ceil((totalBikeSec * 1000 - next) / 1000)
+            if (remCeil === 300) {
+              const vKey = 'steady-half'
+              if (lastVoiceCueRef.current !== vKey) {
+                lastVoiceCueRef.current = vKey
+                speakCue('Halfway. 5 minutes left', mutedRef.current, voiceRef.current)
+              }
+            }
             if (remCeil >= 1 && remCeil <= 3) {
               const cueKey = `steady-${remCeil}`
               if (lastCueRef.current !== cueKey) {
@@ -198,6 +240,7 @@ export function BikeTimerModal({
             if (lastCueRef.current !== cueKey) {
               lastCueRef.current = cueKey
               playCompletionFanfare(mutedRef.current)
+              speakCue('Ride complete', mutedRef.current, voiceRef.current)
             }
             setBikeCompletedSec(totalBikeSec)
             setIsRunning(false)
@@ -215,6 +258,11 @@ export function BikeTimerModal({
             if (lastCueRef.current !== cueKey) {
               lastCueRef.current = cueKey
               playTransitionChime(mutedRef.current)
+              speakCue(
+                remSec === 60 ? '1 minute left' : `${remSec} seconds left`,
+                mutedRef.current,
+                voiceRef.current,
+              )
             }
           }
           if (remSec >= 1 && remSec <= 3) {
@@ -226,6 +274,7 @@ export function BikeTimerModal({
           }
           if (next === 0) {
             playCompletionFanfare(mutedRef.current)
+            speakCue('Abs finisher complete', mutedRef.current, voiceRef.current)
             setIsRunning(false)
             setStage('abs-done')
           }
@@ -372,6 +421,23 @@ export function BikeTimerModal({
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              unlockAudio()
+              unlockVoice()
+              onToggleVoiceCues()
+            }}
+            aria-label={voiceCuesEnabled ? 'Disable spoken voice cues' : 'Enable spoken voice cues'}
+            title={voiceCuesEnabled ? 'Voice Cues On' : 'Voice Cues Off'}
+            className={`flex h-10 items-center gap-1.5 rounded-full bg-[#1C1C1E] px-3 text-[12px] font-semibold transition active:bg-[#2C2C2E] ${
+              voiceCuesEnabled && !muted ? 'text-[#64D2FF]' : 'text-[#8E8E93]'
+            }`}
+          >
+            <AudioLines className="h-4 w-4" />
+            <span className="hidden sm:inline">Voice</span>
+          </button>
+
           <button
             type="button"
             onClick={() => {

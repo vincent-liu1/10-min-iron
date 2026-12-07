@@ -5,8 +5,11 @@ import { DEFAULT_DAY_KINDS, DEFAULT_SCHEDULE, toDateKey } from '../data/schedule
 import type {
   AbsFinisherId,
   AppDataState,
+  DayDurationOverride,
   DayKind,
   DayOfWeek,
+  ExerciseDefinition,
+  ExerciseRepTargetOverride,
   StrengthFormat,
   WorkoutSession,
 } from '../types'
@@ -20,14 +23,26 @@ export function useAppState() {
     saveAppState(state)
   }, [state])
 
+  const getResolvedExercise = useCallback(
+    (exerciseId: string): ExerciseDefinition =>
+      getExercise(
+        exerciseId,
+        state.settings.customExercises,
+        state.settings.exerciseRepTargets,
+      ),
+    [state.settings.customExercises, state.settings.exerciseRepTargets],
+  )
+
   const getDayConfig = useCallback(
     (dayOfWeek: DayOfWeek) => {
       const base = DEFAULT_SCHEDULE[dayOfWeek]
       const customEx = state.settings.customDayExercises[dayOfWeek]
       const kind = state.settings.dayKinds[dayOfWeek] ?? base.kind
       const format = state.settings.dayFormats[dayOfWeek] ?? base.defaultFormat
+      const customTitle = state.settings.customDayTitles[dayOfWeek]?.trim()
       return {
         ...base,
+        title: customTitle || base.title,
         kind,
         defaultFormat: format,
         exerciseAId: customEx?.exerciseAId ?? base.exerciseAId,
@@ -37,39 +52,63 @@ export function useAppState() {
     [state.settings],
   )
 
+  const getDayDuration = useCallback(
+    (dayOfWeek: DayOfWeek): DayDurationOverride => {
+      const saved = state.settings.customDayDurations[dayOfWeek]
+      if (saved) return saved
+      const base = DEFAULT_SCHEDULE[dayOfWeek]
+      const kind = state.settings.dayKinds[dayOfWeek] ?? base.kind
+      return {
+        durationMinutes: 10,
+        includeRampUp: kind === 'core',
+      }
+    },
+    [state.settings.customDayDurations, state.settings.dayKinds],
+  )
+
   const getExerciseWeight = useCallback(
     (exerciseId: string): number | undefined => {
-      const def = getExercise(exerciseId)
+      const def = getExercise(
+        exerciseId,
+        state.settings.customExercises,
+        state.settings.exerciseRepTargets,
+      )
       if (!isBowflexEquipment(def.equipment)) return undefined
       const saved = state.settings.exerciseWeights[exerciseId]
       const raw = saved ?? def.defaultWeight ?? 20
       return snapToBowflexWeight(def.equipment, raw)
     },
-    [state.settings.exerciseWeights],
+    [
+      state.settings.exerciseWeights,
+      state.settings.customExercises,
+      state.settings.exerciseRepTargets,
+    ],
   )
 
   const setExerciseWeight = useCallback((exerciseId: string, weight: number) => {
-    const def = getExercise(exerciseId)
-    const equipment = def.equipment
-    if (!isBowflexEquipment(equipment)) return
-    const snapped = snapToBowflexWeight(equipment, weight)
-    setState((prev) => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        exerciseWeights: {
-          ...prev.settings.exerciseWeights,
-          [exerciseId]: snapped,
+    setState((prev) => {
+      const def = getExercise(exerciseId, prev.settings.customExercises)
+      const equipment = def.equipment
+      if (!isBowflexEquipment(equipment)) return prev
+      const snapped = snapToBowflexWeight(equipment, weight)
+      return {
+        ...prev,
+        settings: {
+          ...prev.settings,
+          exerciseWeights: {
+            ...prev.settings.exerciseWeights,
+            [exerciseId]: snapped,
+          },
         },
-      },
-    }))
+      }
+    })
   }, [])
 
   const stepExerciseWeight = useCallback((exerciseId: string, direction: -1 | 1) => {
-    const def = getExercise(exerciseId)
-    const equipment = def.equipment
-    if (!isBowflexEquipment(equipment)) return
     setState((prev) => {
+      const def = getExercise(exerciseId, prev.settings.customExercises)
+      const equipment = def.equipment
+      if (!isBowflexEquipment(equipment)) return prev
       const current = prev.settings.exerciseWeights[exerciseId] ?? def.defaultWeight ?? 20
       const next = stepBowflexWeight(equipment, current, direction)
       return {
@@ -140,7 +179,12 @@ export function useAppState() {
 
   const recordSession = useCallback(
     (session: WorkoutSession): ExerciseProgressInsight[] => {
-      const insights = evaluateSessionOverload(session, state.sessions)
+      const insights = evaluateSessionOverload(
+        session,
+        state.sessions,
+        state.settings.customExercises,
+        state.settings.exerciseRepTargets,
+      )
 
       setState((prev) => {
         const nextWeights = { ...prev.settings.exerciseWeights }
@@ -180,13 +224,18 @@ export function useAppState() {
 
       return insights
     },
-    [state.sessions],
+    [state.sessions, state.settings.customExercises, state.settings.exerciseRepTargets],
   )
 
   const updateSession = useCallback(
     (updated: WorkoutSession): ExerciseProgressInsight[] => {
       const priorSessions = state.sessions.filter((s) => s.id !== updated.id)
-      const insights = evaluateSessionOverload(updated, priorSessions)
+      const insights = evaluateSessionOverload(
+        updated,
+        priorSessions,
+        state.settings.customExercises,
+        state.settings.exerciseRepTargets,
+      )
 
       setState((prev) => {
         const nextWeights = { ...prev.settings.exerciseWeights }
@@ -224,7 +273,7 @@ export function useAppState() {
 
       return insights
     },
-    [state.sessions],
+    [state.sessions, state.settings.customExercises, state.settings.exerciseRepTargets],
   )
 
   const deleteSession = useCallback((sessionId: string) => {
@@ -311,7 +360,144 @@ export function useAppState() {
         ...prev.settings,
         dayKinds: { ...DEFAULT_DAY_KINDS },
         customDayExercises: {},
+        customDayTitles: {},
+        customDayDurations: {},
         dayFormats: {},
+      },
+    }))
+  }, [])
+
+  const setDayDuration = useCallback(
+    (dayOfWeek: DayOfWeek, override: DayDurationOverride | null) => {
+      setState((prev) => {
+        const next = { ...prev.settings.customDayDurations }
+        if (override === null) {
+          delete next[dayOfWeek]
+        } else {
+          next[dayOfWeek] = override
+        }
+        return {
+          ...prev,
+          settings: {
+            ...prev.settings,
+            customDayDurations: next,
+          },
+        }
+      })
+    },
+    [],
+  )
+
+  const setDayTitle = useCallback((dayOfWeek: DayOfWeek, title: string | null) => {
+    setState((prev) => {
+      const next = { ...prev.settings.customDayTitles }
+      const cleaned = title?.trim()
+      if (!cleaned) {
+        delete next[dayOfWeek]
+      } else {
+        next[dayOfWeek] = cleaned
+      }
+      return {
+        ...prev,
+        settings: {
+          ...prev.settings,
+          customDayTitles: next,
+        },
+      }
+    })
+  }, [])
+
+  const saveCustomExercise = useCallback((exercise: ExerciseDefinition) => {
+    const normalized: ExerciseDefinition = {
+      ...exercise,
+      isCustom: true,
+    }
+    setState((prev) => {
+      const exists = prev.settings.customExercises.some((e) => e.id === normalized.id)
+      const nextList = exists
+        ? prev.settings.customExercises.map((e) => (e.id === normalized.id ? normalized : e))
+        : [normalized, ...prev.settings.customExercises]
+      const nextWeights = { ...prev.settings.exerciseWeights }
+      if (isBowflexEquipment(normalized.equipment) && normalized.defaultWeight !== undefined) {
+        nextWeights[normalized.id] = snapToBowflexWeight(
+          normalized.equipment,
+          nextWeights[normalized.id] ?? normalized.defaultWeight,
+        )
+      }
+      return {
+        ...prev,
+        settings: {
+          ...prev.settings,
+          customExercises: nextList,
+          exerciseWeights: nextWeights,
+        },
+      }
+    })
+  }, [])
+
+  const deleteCustomExercise = useCallback((exerciseId: string) => {
+    setState((prev) => {
+      const nextCustomEx = prev.settings.customExercises.filter((e) => e.id !== exerciseId)
+      const nextDayEx = { ...prev.settings.customDayExercises }
+      for (const key of Object.keys(nextDayEx)) {
+        const dow = Number(key) as DayOfWeek
+        const entry = nextDayEx[dow]
+        if (!entry) continue
+        const base = DEFAULT_SCHEDULE[dow]
+        if (entry.exerciseAId === exerciseId || entry.exerciseBId === exerciseId) {
+          nextDayEx[dow] = {
+            exerciseAId: entry.exerciseAId === exerciseId ? base.exerciseAId : entry.exerciseAId,
+            exerciseBId: entry.exerciseBId === exerciseId ? base.exerciseBId : entry.exerciseBId,
+          }
+        }
+      }
+      const nextTargets = { ...prev.settings.exerciseRepTargets }
+      delete nextTargets[exerciseId]
+      return {
+        ...prev,
+        settings: {
+          ...prev.settings,
+          customExercises: nextCustomEx,
+          customDayExercises: nextDayEx,
+          exerciseRepTargets: nextTargets,
+        },
+      }
+    })
+  }, [])
+
+  const setExerciseRepTarget = useCallback(
+    (exerciseId: string, override: ExerciseRepTargetOverride | null) => {
+      setState((prev) => {
+        const next = { ...prev.settings.exerciseRepTargets }
+        if (override === null) {
+          delete next[exerciseId]
+        } else {
+          next[exerciseId] = {
+            defaultRepsPerSet: Math.max(1, Math.round(override.defaultRepsPerSet)),
+            levelUpRepTarget:
+              override.levelUpRepTarget !== undefined
+                ? Math.max(1, Math.round(override.levelUpRepTarget))
+                : undefined,
+          }
+        }
+        return {
+          ...prev,
+          settings: {
+            ...prev.settings,
+            exerciseRepTargets: next,
+          },
+        }
+      })
+    },
+    [],
+  )
+
+  const setVoiceCuesEnabled = useCallback((voiceCuesEnabled: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        voiceCuesEnabled,
       },
     }))
   }, [])
@@ -400,13 +586,20 @@ export function useAppState() {
 
   return {
     state,
+    getResolvedExercise,
     getDayConfig,
+    getDayDuration,
     getExerciseWeight,
     setExerciseWeight,
     stepExerciseWeight,
     setDayFormat,
+    setDayDuration,
+    setDayTitle,
     swapDayExercise,
     resetDayExercises,
+    saveCustomExercise,
+    deleteCustomExercise,
+    setExerciseRepTarget,
     recordSession,
     updateSession,
     deleteSession,
@@ -417,6 +610,7 @@ export function useAppState() {
     resetScheduleDefaults,
     setParentTarget,
     setDefaultMuted,
+    setVoiceCuesEnabled,
     setRestTimerSeconds,
     setAutoRestOnLog,
     setDefaultAbsFinisher,

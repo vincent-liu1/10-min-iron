@@ -23,6 +23,8 @@ export type DayKind = 'core' | 'optional'
 
 export type StrengthFormat = 'emom' | 'density'
 
+export type SessionDurationMinutes = 5 | 8 | 10 | 12 | 15
+
 export type OptionalMode = 'timer' | 'parent'
 
 export type BikeMode = 'hiit' | 'steady'
@@ -50,6 +52,20 @@ export interface ExerciseDefinition {
   levelUpRepTarget?: number
   cues: string[]
   notes?: string
+  /** True for user-created custom exercises stored in local settings */
+  isCustom?: boolean
+  /** Optional built-in exercise ID whose SVG animation should be used */
+  animationPresetId?: string
+}
+
+export interface ExerciseRepTargetOverride {
+  defaultRepsPerSet: number
+  levelUpRepTarget?: number
+}
+
+export interface DayDurationOverride {
+  durationMinutes: SessionDurationMinutes
+  includeRampUp: boolean
 }
 
 export interface DaySlotConfig {
@@ -106,7 +122,7 @@ export interface ActiveWorkoutCheckpoint {
   dayOfWeek: DayOfWeek
   dateKey: string
   format: StrengthFormat
-  durationMinutes: 5 | 10
+  durationMinutes: SessionDurationMinutes
   includeRampUp: boolean
   phase: 'ramp-up' | 'work'
   phaseRemainingMs: number
@@ -140,8 +156,16 @@ export interface AppSettings {
   dayKinds: Record<DayOfWeek, DayKind>
   /** Custom swapped exercises per day */
   customDayExercises: Partial<Record<DayOfWeek, { exerciseAId: string; exerciseBId: string }>>
+  /** Custom display titles per day */
+  customDayTitles: Partial<Record<DayOfWeek, string>>
+  /** Custom session duration & ramp-up toggles per day */
+  customDayDurations: Partial<Record<DayOfWeek, DayDurationOverride>>
   /** Preferred workout format per day */
   dayFormats: Partial<Record<DayOfWeek, StrengthFormat>>
+  /** User-created custom exercises */
+  customExercises: ExerciseDefinition[]
+  /** Custom rep targets / level-up thresholds per exercise */
+  exerciseRepTargets: Record<string, ExerciseRepTargetOverride>
   /** Last selected dial weight per exercise */
   exerciseWeights: Record<string, number>
   /** Pending Bowflex level-up suggestions per exercise */
@@ -150,6 +174,8 @@ export interface AppSettings {
   parentTargets: Record<string, number>
   /** Default audio mute preference */
   defaultMuted: boolean
+  /** Enable spoken Web Speech API voice cues during live timers */
+  voiceCuesEnabled: boolean
   /** Default density rest timer in seconds (default 25s) */
   restTimerSeconds: number
   /** Automatically start rest timer upon logging a set in Density mode */
@@ -169,6 +195,8 @@ export interface ExercisePR {
   exerciseId: string
   bestWeight?: number
   repsAtBestWeight?: number
+  bestEstimated1RM?: number
+  bestSessionVolume?: number
   bestSingleSetValue: number
   bestSessionTotal: number
   dateKey: string

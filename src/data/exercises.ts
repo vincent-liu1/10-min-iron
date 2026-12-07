@@ -1,4 +1,10 @@
-import type { AbsFinisherId, ExerciseCategory, ExerciseDefinition } from '../types'
+import type {
+  AbsFinisherId,
+  EquipmentId,
+  ExerciseCategory,
+  ExerciseDefinition,
+  ExerciseRepTargetOverride,
+} from '../types'
 
 /**
  * Strictly bilateral upper-body & exact home-gym exercise library.
@@ -485,12 +491,91 @@ export const EXERCISE_MAP: Record<string, ExerciseDefinition> = Object.fromEntri
   EXERCISES.map((ex) => [ex.id, ex]),
 )
 
-export function getExercise(id: string): ExerciseDefinition {
-  const found = EXERCISE_MAP[id]
-  if (!found) {
-    throw new Error(`Unknown exercise id: ${id}`)
+export function getDefaultAnimationPresetId(
+  category: ExerciseCategory,
+  equipment: EquipmentId,
+): string {
+  if (category === 'upper-push') {
+    if (equipment === 'dip-bar') return 'dip-bar-dips'
+    if (equipment === 'bodyweight') return 'push-ups'
+    if (equipment === 'bowflex-2080') return 'barbell-bench-press'
+    return 'db-bench-press'
   }
-  return found
+  if (category === 'upper-pull') {
+    if (equipment === 'pullup-bar') return 'pull-ups'
+    if (equipment === 'bowflex-2080') return 'barbell-bent-over-row'
+    return 'two-arm-db-bent-over-row'
+  }
+  if (category === 'arms-shoulders') {
+    if (equipment === 'bowflex-2080') return 'barbell-bicep-curls'
+    if (equipment === 'bowflex-840') return 'overhead-kb-tricep-extension'
+    return 'two-arm-db-bicep-curls'
+  }
+  if (category === 'lower-quad') {
+    if (equipment === 'bodyweight') return 'bodyweight-squats'
+    if (equipment === 'bowflex-2080') return 'barbell-front-squat'
+    return 'db-goblet-squat'
+  }
+  if (category === 'lower-hinge') {
+    if (equipment === 'bowflex-840') return 'kettlebell-swings'
+    if (equipment === 'bowflex-2080') return 'barbell-rdl'
+    if (equipment === 'bodyweight') return 'glute-bridges'
+    return 'db-rdl'
+  }
+  if (equipment === 'pullup-bar') return 'hanging-knee-raises'
+  return 'dead-bugs'
+}
+
+export function getAllExercises(
+  customExercises: readonly ExerciseDefinition[] = [],
+  repTargetOverrides?: Record<string, ExerciseRepTargetOverride>,
+): ExerciseDefinition[] {
+  const combined: ExerciseDefinition[] = [...EXERCISES, ...customExercises]
+  if (!repTargetOverrides) return combined
+  return combined.map((ex) => {
+    const override = repTargetOverrides[ex.id]
+    if (!override) return ex
+    return {
+      ...ex,
+      defaultRepsPerSet: override.defaultRepsPerSet,
+      levelUpRepTarget: override.levelUpRepTarget ?? ex.levelUpRepTarget,
+    }
+  })
+}
+
+export function getExercise(
+  id: string,
+  customExercises: readonly ExerciseDefinition[] = [],
+  repTargetOverrides?: Record<string, ExerciseRepTargetOverride>,
+): ExerciseDefinition {
+  const found =
+    EXERCISE_MAP[id] ?? customExercises.find((ex) => ex.id === id)
+  const base: ExerciseDefinition = found ?? {
+    id,
+    name: id
+      .replace(/^custom-/, '')
+      .replace(/-[a-z0-9]{4,}$/, '')
+      .split('-')
+      .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ''))
+      .join(' ') || 'Custom Exercise',
+    shortName: 'Custom Move',
+    category: 'upper-push',
+    equipment: 'bodyweight',
+    kidSafe: true,
+    trackingUnit: 'reps',
+    defaultRepsPerSet: 10,
+    cues: ['Controlled form'],
+    isCustom: true,
+    animationPresetId: 'push-ups',
+  }
+
+  const override = repTargetOverrides?.[id]
+  if (!override) return base
+  return {
+    ...base,
+    defaultRepsPerSet: override.defaultRepsPerSet,
+    levelUpRepTarget: override.levelUpRepTarget ?? base.levelUpRepTarget,
+  }
 }
 
 export const CATEGORY_LABELS: Record<ExerciseCategory, string> = {
