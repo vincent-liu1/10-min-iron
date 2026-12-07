@@ -52,27 +52,6 @@ interface ActiveBikeLaunch {
   absFinisher: AbsFinisherId
 }
 
-function createParentSession(
-  dayOfWeek: DayOfWeek,
-  dayTitle: string,
-  dayKind: 'core' | 'optional',
-  dateKey: string,
-  exercises: WorkoutSession['exercises'],
-): WorkoutSession {
-  const now = Date.now()
-  return {
-    id: `parent-${now}`,
-    dateKey,
-    completedAt: now,
-    scheduledDay: dayOfWeek,
-    sessionKind: dayKind === 'core' ? 'core' : 'bonus-parent',
-    title: `${dayTitle} (Parent Mode)`,
-    format: 'parent',
-    durationSeconds: 0,
-    exercises,
-  }
-}
-
 export default function App() {
   const {
     state,
@@ -86,11 +65,8 @@ export default function App() {
     updateSession,
     deleteSession,
     dismissLevelUpSuggestion,
-    adjustParentModeCount,
-    clearParentModeDraft,
     setDayKind,
     resetScheduleDefaults,
-    setParentTarget,
     setDefaultMuted,
     setRestTimerSeconds,
     setAutoRestOnLog,
@@ -200,38 +176,6 @@ export default function App() {
   const handleDiscardCheckpoint = () => {
     clearActiveCheckpoint()
     setSavedCheckpoint(null)
-  }
-
-  const handleSaveParentSession = () => {
-    const key = `${todayKey}:${selectedDay}`
-    const counts = state.parentDrafts[key]?.counts ?? {}
-    const exIds = [dayConfig.exerciseAId, dayConfig.exerciseBId]
-    const exercises = exIds
-      .map((id) => {
-        const def = getExercise(id)
-        const total = counts[id] ?? 0
-        return {
-          exerciseId: id,
-          sets: total > 0 ? [total] : [],
-          totalValue: total,
-          trackingUnit: def.trackingUnit,
-        }
-      })
-      .filter((e) => e.totalValue > 0)
-
-    if (exercises.length === 0) return
-
-    const session = createParentSession(
-      selectedDay,
-      dayConfig.title,
-      dayConfig.kind,
-      todayKey,
-      exercises,
-    )
-
-    const insights = recordSession(session)
-    clearParentModeDraft(todayKey, selectedDay)
-    setCompletedSummary({ session, insights })
   }
 
   const handleMarkRestDay = () => {
@@ -370,11 +314,6 @@ export default function App() {
                 })
               }}
               onOpenQuickLog={() => setQuickLogOpen(true)}
-              onAdjustParentCount={(exerciseId, delta) =>
-                adjustParentModeCount(todayKey, selectedDay, exerciseId, delta)
-              }
-              onClearParentDraft={() => clearParentModeDraft(todayKey, selectedDay)}
-              onSaveParentSession={handleSaveParentSession}
               onStartBike={(mode, chainAbs) =>
                 setActiveBike({
                   scheduledDay: selectedDay,
@@ -411,7 +350,6 @@ export default function App() {
             pwa={pwa}
             onSetDayKind={setDayKind}
             onResetScheduleDefaults={resetScheduleDefaults}
-            onSetParentTarget={setParentTarget}
             onSetDefaultMuted={handleToggleDefaultMuted}
             onSetRestTimerSeconds={setRestTimerSeconds}
             onSetAutoRestOnLog={setAutoRestOnLog}

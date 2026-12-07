@@ -130,7 +130,7 @@ export function HistoryView({
               <div className="font-rounded mt-1.5 text-[28px] font-bold leading-none text-white tabular-nums">
                 {totalBonusSessions}
               </div>
-              <div className="mt-1 text-[11px] text-[#8E8E93]">Kid-safe</div>
+              <div className="mt-1 text-[11px] text-[#8E8E93]">Optional days</div>
             </div>
           </div>
 

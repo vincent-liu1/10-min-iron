@@ -47,7 +47,7 @@ const NAV_ITEMS: readonly {
   {
     id: 'settings',
     label: 'Settings',
-    subtitle: 'Schedule, targets & backup',
+    subtitle: 'Schedule, audio & backup',
     icon: Settings,
   },
 ]

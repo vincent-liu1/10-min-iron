@@ -25,13 +25,11 @@ import type {
   BikeMode,
   DayOfWeek,
   DaySlotConfig,
-  OptionalMode,
   StrengthFormat,
 } from '../types'
 import { unlockAudio } from '../utils/audio'
 import { getLastExerciseSummary } from '../utils/overload'
 import { ExerciseCard } from './ExerciseCard'
-import { ParentModePanel } from './ParentModePanel'
 
 interface TodayViewProps {
   selectedDay: DayOfWeek
@@ -54,9 +52,6 @@ interface TodayViewProps {
     format: StrengthFormat
   }) => void
   onOpenQuickLog: () => void
-  onAdjustParentCount: (exerciseId: string, delta: number) => void
-  onClearParentDraft: () => void
-  onSaveParentSession: () => void
   onStartBike: (mode: BikeMode, chainAbsFinisher?: AbsFinisherId) => void
   onStartStandaloneAbsFinisher: (finisherId: AbsFinisherId) => void
   onSelectAbsFinisher: (finisherId: AbsFinisherId) => void
@@ -80,19 +75,14 @@ export function TodayView({
   onDismissLevelUp,
   onStartStrengthTimer,
   onOpenQuickLog,
-  onAdjustParentCount,
-  onClearParentDraft,
-  onSaveParentSession,
   onStartBike,
   onStartStandaloneAbsFinisher,
   onSelectAbsFinisher,
   onMarkRestDay,
 }: TodayViewProps) {
-  const [optionalMode, setOptionalMode] = useState<OptionalMode>('parent')
-  const [quickTimerMinutes, setQuickTimerMinutes] = useState<5 | 10>(5)
+  const [optionalDurationMinutes, setOptionalDurationMinutes] = useState<5 | 10>(10)
   const [bikeMode, setBikeMode] = useState<BikeMode>('hiit')
   const [includeAbsFinisher, setIncludeAbsFinisher] = useState(true)
-  const [showThursdayParentAbs, setShowThursdayParentAbs] = useState(false)
 
   const isCore = dayConfig.kind === 'core'
   const isBikeDay = Boolean(dayConfig.isBikeDay && !isCore)
@@ -110,8 +100,6 @@ export function TodayView({
     (s) => s.dateKey === todayKey && s.scheduledDay === selectedDay,
   )
 
-  const parentDraftKey = `${todayKey}:${selectedDay}`
-  const parentCounts = state.parentDrafts[parentDraftKey]?.counts ?? {}
   const selectedFinisher = state.settings.defaultAbsFinisher
 
   const dialChecklistItems = [
@@ -119,14 +107,12 @@ export function TodayView({
     { slot: 'B' as const, ex: exerciseB, weight: weightB },
   ].filter((item) => isBowflexEquipment(item.ex.equipment) && item.weight !== undefined)
 
-  const showFloatingStartDock = isCore || isBikeDay || optionalMode === 'timer'
-
   const dayHeaderCard = (
     <div className="ios-card p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-[12px] font-semibold">
           <span className={isCore ? 'text-[#FF9F0A]' : 'text-[#64D2FF]'}>
-            {isCore ? 'Core Weighted' : 'Optional · Kid-Safe'}
+            {isCore ? 'Core Weighted' : 'Optional'}
           </span>
           <span className="text-[#48484A]">·</span>
           <span className="text-[#8E8E93]">{dayConfig.scheduleTag}</span>
@@ -149,7 +135,9 @@ export function TodayView({
       <p className="mt-1 text-[13px] text-[#8E8E93]">
         {isCore
           ? '2:00 ramp-up + 8:00 working block · Counts toward weekly goal'
-          : 'Zero loose weights · Adds a bonus day · Streak-safe if skipped'}
+          : isBikeDay
+            ? '10-min ride + optional 2-min abs · Streak-safe if skipped'
+            : `${optionalDurationMinutes}-min timed session · Adds a bonus day · Streak-safe if skipped`}
       </p>
 
       {loggedTodayForSlot && (
@@ -166,11 +154,7 @@ export function TodayView({
   )
 
   return (
-    <div
-      className={`safe-x ${
-        showFloatingStartDock ? 'pb-28 md:pb-10' : 'pb-10'
-      }`}
-    >
+    <div className="safe-x pb-28 md:pb-10">
       {/* ==================== THURSDAY BIKE & CORE / REST ==================== */}
       {isBikeDay ? (
         <div className="duo-book-grid">
@@ -323,40 +307,6 @@ export function TodayView({
                   )
                 })}
               </div>
-            </div>
-
-            <div className="ios-card p-4">
-              <button
-                type="button"
-                onClick={() => setShowThursdayParentAbs((v) => !v)}
-                className="flex min-h-10 w-full items-center justify-between text-left"
-              >
-                <div>
-                  <div className="text-[15px] font-semibold text-white">
-                    Parent Mode Core
-                  </div>
-                  <div className="text-[12px] text-[#8E8E93]">
-                    Chip away at Dead Bugs or Plank without a timer
-                  </div>
-                </div>
-                <span className="text-[13px] font-semibold text-[#0A84FF]">
-                  {showThursdayParentAbs ? 'Hide' : 'Open'}
-                </span>
-              </button>
-
-              {showThursdayParentAbs && (
-                <div className="mt-3">
-                  <ParentModePanel
-                    exercises={[exerciseA, exerciseB]}
-                    counts={parentCounts}
-                    targets={state.settings.parentTargets}
-                    muted={muted}
-                    onAdjust={onAdjustParentCount}
-                    onResetDraft={onClearParentDraft}
-                    onSaveSession={onSaveParentSession}
-                  />
-                </div>
-              )}
             </div>
           </div>
         </div>
@@ -540,38 +490,117 @@ export function TodayView({
           </div>
         </div>
       ) : (
-        /* ==================== OPTIONAL CALISTHENICS DAYS (TUE–WED) ==================== */
+        /* ==================== OPTIONAL TIMED DAYS (TUE–WED — 10-MIN DEFAULT) ==================== */
         <div className="duo-book-grid">
-          {/* Left Pane */}
+          {/* Left Pane: Day Header + 10-Min Session Setup + Unfolded Start CTA */}
           <div className="space-y-3.5">
             {dayHeaderCard}
 
-            {/* iOS Segmented Mode Picker */}
-            <div className="grid grid-cols-2 gap-1 rounded-[14px] bg-[#1C1C1E] p-1">
+            <div className="ios-card space-y-3.5 p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-[14px] font-semibold text-white">
+                  Session Timer
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    unlockAudio()
+                    onToggleMute()
+                  }}
+                  className={`flex h-8 items-center gap-1.5 rounded-full bg-[#2C2C2E] px-3 text-[12px] font-semibold ${
+                    muted ? 'text-[#8E8E93]' : 'text-[#30D158]'
+                  }`}
+                >
+                  {muted ? (
+                    <>
+                      <VolumeX className="h-3.5 w-3.5" /> Quiet
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="h-3.5 w-3.5" /> Sound On
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {/* 10-Min Default (with 5-Min Express option) */}
+              <div className="grid grid-cols-2 gap-1 rounded-[12px] bg-[#2C2C2E] p-1">
+                {([10, 5] as const).map((mins) => (
+                  <button
+                    key={mins}
+                    type="button"
+                    onClick={() => setOptionalDurationMinutes(mins)}
+                    className={`min-h-11 rounded-[9px] text-[13px] font-semibold transition ${
+                      optionalDurationMinutes === mins
+                        ? 'bg-[#48484A] text-white'
+                        : 'text-[#8E8E93]'
+                    }`}
+                  >
+                    {mins} Minutes
+                  </button>
+                ))}
+              </div>
+
+              {/* EMOM vs Density */}
+              <div className="grid grid-cols-2 gap-1 rounded-[12px] bg-[#2C2C2E] p-1">
+                <button
+                  type="button"
+                  onClick={() => onSetFormat('emom')}
+                  className={`min-h-11 rounded-[9px] px-3 py-1.5 text-center transition ${
+                    dayConfig.defaultFormat === 'emom'
+                      ? 'bg-[#48484A] text-white'
+                      : 'text-[#8E8E93]'
+                  }`}
+                >
+                  <div className="text-[13px] font-semibold">EMOM</div>
+                  <div className="text-[10px] opacity-75">A odd · B even</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSetFormat('density')}
+                  className={`min-h-11 rounded-[9px] px-3 py-1.5 text-center transition ${
+                    dayConfig.defaultFormat === 'density'
+                      ? 'bg-[#48484A] text-white'
+                      : 'text-[#8E8E93]'
+                  }`}
+                >
+                  <div className="text-[13px] font-semibold">Density</div>
+                  <div className="text-[10px] opacity-75">
+                    +{state.settings.restTimerSeconds}s rest tap
+                  </div>
+                </button>
+              </div>
+
               <button
                 type="button"
-                onClick={() => setOptionalMode('parent')}
-                className={`min-h-11 rounded-[10px] px-3 text-[13px] font-semibold transition ${
-                  optionalMode === 'parent'
-                    ? 'bg-[#3A3A3C] text-white'
-                    : 'text-[#8E8E93]'
-                }`}
+                onClick={onOpenQuickLog}
+                className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-[12px] bg-[#2C2C2E]/80 text-[13px] font-semibold text-[#0A84FF] transition active:bg-[#2C2C2E]"
               >
-                Parent Mode
-              </button>
-              <button
-                type="button"
-                onClick={() => setOptionalMode('timer')}
-                className={`min-h-11 rounded-[10px] px-3 text-[13px] font-semibold transition ${
-                  optionalMode === 'timer'
-                    ? 'bg-[#3A3A3C] text-white'
-                    : 'text-[#8E8E93]'
-                }`}
-              >
-                Quick Timer
+                <ClipboardCheck className="h-4 w-4" />
+                <span>Quick Log Without Timer</span>
               </button>
             </div>
 
+            {/* Unfolded Inline Start Button */}
+            <button
+              type="button"
+              onClick={() => {
+                unlockAudio()
+                onStartStrengthTimer({
+                  durationMinutes: optionalDurationMinutes,
+                  includeRampUp: false,
+                  format: dayConfig.defaultFormat,
+                })
+              }}
+              className="hidden h-[54px] w-full items-center justify-center gap-2 rounded-[16px] bg-[#0A84FF] px-5 text-[16px] font-semibold text-white transition active:opacity-75 md:flex"
+            >
+              <Play className="h-4 w-4 fill-current" />
+              <span>Start {optionalDurationMinutes}-Min Workout</span>
+            </button>
+          </div>
+
+          {/* Right Pane: Exercise Cards A & B */}
+          <div className="space-y-3.5">
             <ExerciseCard
               slot="A"
               exercise={exerciseA}
@@ -598,173 +627,61 @@ export function TodayView({
               onQuickSwapExercise={(id) => onQuickSwapExercise('B', id)}
             />
           </div>
-
-          {/* Right Pane */}
-          <div>
-            {optionalMode === 'parent' ? (
-              <ParentModePanel
-                exercises={[exerciseA, exerciseB]}
-                counts={parentCounts}
-                targets={state.settings.parentTargets}
-                muted={muted}
-                onAdjust={onAdjustParentCount}
-                onResetDraft={onClearParentDraft}
-                onSaveSession={onSaveParentSession}
-              />
-            ) : (
-              <div className="ios-card space-y-3.5 p-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-[15px] font-semibold text-white">
-                    Quick Timer
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      unlockAudio()
-                      onToggleMute()
-                    }}
-                    className={`flex h-9 items-center gap-1.5 rounded-full bg-[#2C2C2E] px-3 text-[12px] font-semibold ${
-                      muted ? 'text-[#8E8E93]' : 'text-[#30D158]'
-                    }`}
-                  >
-                    {muted ? (
-                      <>
-                        <VolumeX className="h-3.5 w-3.5" /> Quiet
-                      </>
-                    ) : (
-                      <>
-                        <Volume2 className="h-3.5 w-3.5" /> Sound On
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-1 rounded-[12px] bg-[#2C2C2E] p-1">
-                  {([5, 10] as const).map((mins) => (
-                    <button
-                      key={mins}
-                      type="button"
-                      onClick={() => setQuickTimerMinutes(mins)}
-                      className={`min-h-11 rounded-[9px] text-[13px] font-semibold transition ${
-                        quickTimerMinutes === mins
-                          ? 'bg-[#48484A] text-white'
-                          : 'text-[#8E8E93]'
-                      }`}
-                    >
-                      {mins} Minutes
-                    </button>
-                  ))}
-                </div>
-
-                <div className="grid grid-cols-2 gap-1 rounded-[12px] bg-[#2C2C2E] p-1">
-                  <button
-                    type="button"
-                    onClick={() => onSetFormat('emom')}
-                    className={`min-h-11 rounded-[9px] text-[13px] font-semibold transition ${
-                      dayConfig.defaultFormat === 'emom'
-                        ? 'bg-[#48484A] text-white'
-                        : 'text-[#8E8E93]'
-                    }`}
-                  >
-                    EMOM
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onSetFormat('density')}
-                    className={`min-h-11 rounded-[9px] text-[13px] font-semibold transition ${
-                      dayConfig.defaultFormat === 'density'
-                        ? 'bg-[#48484A] text-white'
-                        : 'text-[#8E8E93]'
-                    }`}
-                  >
-                    Density ({state.settings.restTimerSeconds}s Rest)
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={onOpenQuickLog}
-                  className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-[12px] bg-[#2C2C2E]/80 text-[13px] font-semibold text-[#0A84FF] transition active:bg-[#2C2C2E]"
-                >
-                  <ClipboardCheck className="h-4 w-4" />
-                  <span>Quick Log Without Timer</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    unlockAudio()
-                    onStartStrengthTimer({
-                      durationMinutes: quickTimerMinutes,
-                      includeRampUp: false,
-                      format: dayConfig.defaultFormat,
-                    })
-                  }}
-                  className="hidden h-[52px] w-full items-center justify-center gap-2 rounded-[16px] bg-[#0A84FF] px-5 text-[16px] font-semibold text-white transition active:opacity-75 md:flex"
-                >
-                  <Play className="h-4 w-4 fill-current" />
-                  <span>Start {quickTimerMinutes}-Min Timer</span>
-                </button>
-              </div>
-            )}
-          </div>
         </div>
       )}
 
-      {/* Folded iPhone Docked Action Bar (Clean Bottom Edge — No Tab Bar Underneath) */}
-      {showFloatingStartDock && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black via-black/85 to-transparent px-4 pt-5 safe-bottom md:hidden">
-          <div className="pointer-events-auto mx-auto max-w-[500px]">
-            {isCore ? (
-              <button
-                type="button"
-                onClick={() => {
-                  unlockAudio()
-                  onStartStrengthTimer({
-                    durationMinutes: 10,
-                    includeRampUp: true,
-                    format: dayConfig.defaultFormat,
-                  })
-                }}
-                className="flex h-[54px] w-full items-center justify-center gap-2 rounded-[18px] bg-[#FF9F0A] px-5 text-[16px] font-semibold text-black shadow-lg shadow-black/50 transition active:opacity-75"
-              >
-                <Play className="h-4 w-4 fill-current" />
-                <span>Start 10-Min Workout</span>
-              </button>
-            ) : isBikeDay ? (
-              <button
-                type="button"
-                onClick={() => {
-                  unlockAudio()
-                  onStartBike(bikeMode, includeAbsFinisher ? selectedFinisher : undefined)
-                }}
-                className="flex h-[54px] w-full items-center justify-center gap-2 rounded-[18px] bg-[#0A84FF] px-5 text-[16px] font-semibold text-white shadow-lg shadow-black/50 transition active:opacity-75"
-              >
-                <Play className="h-4 w-4 fill-current" />
-                <span>
-                  Start {bikeMode === 'hiit' ? '10-Min Bike HIIT' : 'Steady Spin'}
-                </span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  unlockAudio()
-                  onStartStrengthTimer({
-                    durationMinutes: quickTimerMinutes,
-                    includeRampUp: false,
-                    format: dayConfig.defaultFormat,
-                  })
-                }}
-                className="flex h-[54px] w-full items-center justify-center gap-2 rounded-[18px] bg-[#0A84FF] px-5 text-[16px] font-semibold text-white shadow-lg shadow-black/50 transition active:opacity-75"
-              >
-                <Play className="h-4 w-4 fill-current" />
-                <span>Start {quickTimerMinutes}-Min Timer</span>
-              </button>
-            )}
-          </div>
+      {/* Folded iPhone Docked Action Bar (Clean Bottom Edge) */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black via-black/85 to-transparent px-4 pt-5 safe-bottom md:hidden">
+        <div className="pointer-events-auto mx-auto max-w-[500px]">
+          {isCore ? (
+            <button
+              type="button"
+              onClick={() => {
+                unlockAudio()
+                onStartStrengthTimer({
+                  durationMinutes: 10,
+                  includeRampUp: true,
+                  format: dayConfig.defaultFormat,
+                })
+              }}
+              className="flex h-[54px] w-full items-center justify-center gap-2 rounded-[18px] bg-[#FF9F0A] px-5 text-[16px] font-semibold text-black shadow-lg shadow-black/50 transition active:opacity-75"
+            >
+              <Play className="h-4 w-4 fill-current" />
+              <span>Start 10-Min Workout</span>
+            </button>
+          ) : isBikeDay ? (
+            <button
+              type="button"
+              onClick={() => {
+                unlockAudio()
+                onStartBike(bikeMode, includeAbsFinisher ? selectedFinisher : undefined)
+              }}
+              className="flex h-[54px] w-full items-center justify-center gap-2 rounded-[18px] bg-[#0A84FF] px-5 text-[16px] font-semibold text-white shadow-lg shadow-black/50 transition active:opacity-75"
+            >
+              <Play className="h-4 w-4 fill-current" />
+              <span>
+                Start {bikeMode === 'hiit' ? '10-Min Bike HIIT' : 'Steady Spin'}
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                unlockAudio()
+                onStartStrengthTimer({
+                  durationMinutes: optionalDurationMinutes,
+                  includeRampUp: false,
+                  format: dayConfig.defaultFormat,
+                })
+              }}
+              className="flex h-[54px] w-full items-center justify-center gap-2 rounded-[18px] bg-[#0A84FF] px-5 text-[16px] font-semibold text-white shadow-lg shadow-black/50 transition active:opacity-75"
+            >
+              <Play className="h-4 w-4 fill-current" />
+              <span>Start {optionalDurationMinutes}-Min Workout</span>
+            </button>
+          )}
         </div>
-      )}
+      </div>
     </div>
   )
 }

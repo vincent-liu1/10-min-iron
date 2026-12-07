@@ -1,7 +1,6 @@
 import {
   AlertTriangle,
   Check,
-  Info,
   RotateCcw,
   X,
 } from 'lucide-react'
@@ -50,7 +49,6 @@ export function SwapModal({
   const renderExerciseOption = (ex: ExerciseDefinition) => {
     const isCurrent = ex.id === currentExerciseId
     const hasConflict = hasBowflexDialConflict(ex, pairedEx)
-    const looseWeightOnOptional = dayKind === 'optional' && !ex.kidSafe
 
     return (
       <button
@@ -72,7 +70,7 @@ export function SwapModal({
                 {EQUIPMENT_SHORT_LABELS[ex.equipment]}
               </span>
               {ex.kidSafe && (
-                <span className="text-[#64D2FF]">· Kid-Safe</span>
+                <span className="text-[#64D2FF]">· Bodyweight</span>
               )}
               {!hasConflict && isBowflexEquipment(ex.equipment) && dayKind === 'core' && (
                 <span className="text-[#30D158]">· Zero Re-Dial</span>
@@ -99,13 +97,6 @@ export function SwapModal({
             <span>
               Dial conflict with {pairedEx.shortName} ({EQUIPMENT_SHORT_LABELS[pairedEx.equipment]}) — requires mid-workout re-dialing.
             </span>
-          </div>
-        )}
-
-        {looseWeightOnOptional && (
-          <div className="mt-2 flex items-start gap-1.5 text-[11px] text-[#8E8E93]">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#64D2FF]" />
-            <span>Uses loose weights (not kid-safe).</span>
           </div>
         )}
       </button>

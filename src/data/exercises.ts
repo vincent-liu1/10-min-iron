@@ -364,7 +364,7 @@ export const EXERCISES: readonly ExerciseDefinition[] = [
     kidSafe: true,
     trackingUnit: 'reps',
     defaultRepsPerSet: 15,
-    cues: ['Full depth', '2s controlled down', 'Zero loose weights'],
+    cues: ['Full depth', '2s controlled down', 'Steady tempo'],
   },
 
   // ===================== LOWER HINGE =====================

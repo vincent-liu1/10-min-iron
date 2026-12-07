@@ -9,7 +9,6 @@ import {
   Volume2,
 } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { EXERCISES } from '../data/exercises'
 import { DEFAULT_SCHEDULE, toDateKey, WEEK_DAY_ORDER } from '../data/schedule'
 import type { PWAInstallState } from '../hooks/usePWAInstall'
 import type { AppDataState, DayKind, DayOfWeek } from '../types'
@@ -22,7 +21,6 @@ interface SettingsViewProps {
   pwa: PWAInstallState
   onSetDayKind: (day: DayOfWeek, kind: DayKind) => void
   onResetScheduleDefaults: () => void
-  onSetParentTarget: (exerciseId: string, target: number) => void
   onSetDefaultMuted: (muted: boolean) => void
   onSetRestTimerSeconds: (seconds: number) => void
   onSetAutoRestOnLog: (enabled: boolean) => void
@@ -30,14 +28,11 @@ interface SettingsViewProps {
   onResetAllData: () => void
 }
 
-const KID_SAFE_EXERCISES = EXERCISES.filter((ex) => ex.kidSafe)
-
 export function SettingsView({
   state,
   pwa,
   onSetDayKind,
   onResetScheduleDefaults,
-  onSetParentTarget,
   onSetDefaultMuted,
   onSetRestTimerSeconds,
   onSetAutoRestOnLog,
@@ -376,62 +371,6 @@ export function SettingsView({
                         }`}
                       >
                         Optional
-                      </button>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </section>
-
-          {/* Parent Mode Daily Targets */}
-          <section className="ios-card overflow-hidden">
-            <div className="border-b border-white/[0.08] px-4 py-3">
-              <h2 className="font-display text-[15px] font-semibold text-white">
-                Parent Mode Daily Targets
-              </h2>
-              <p className="text-[12px] text-[#8E8E93]">
-                Daily rep or hold goals on kid-safe days
-              </p>
-            </div>
-
-            <div className="divide-y divide-white/[0.08] px-4">
-              {KID_SAFE_EXERCISES.map((ex) => {
-                const isSec = ex.trackingUnit === 'seconds'
-                const step = isSec ? 15 : 5
-                const current =
-                  state.settings.parentTargets[ex.id] ?? (isSec ? 90 : 30)
-
-                return (
-                  <div
-                    key={ex.id}
-                    className="flex items-center justify-between gap-2 py-2.5"
-                  >
-                    <span className="text-[14px] font-medium text-white">
-                      {ex.name}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onSetParentTarget(ex.id, Math.max(step, current - step))
-                        }
-                        aria-label={`Decrease ${ex.name} target`}
-                        className="flex h-9 w-9 items-center justify-center rounded-full bg-[#2C2C2E] text-white active:bg-[#3A3A3C]"
-                      >
-                        <Minus className="h-4 w-4" />
-                      </button>
-                      <span className="w-12 text-center text-[13px] font-semibold text-[#64D2FF] tabular-nums">
-                        {current}
-                        {isSec ? 's' : ''}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onSetParentTarget(ex.id, current + step)}
-                        aria-label={`Increase ${ex.name} target`}
-                        className="flex h-9 w-9 items-center justify-center rounded-full bg-[#2C2C2E] text-white active:bg-[#3A3A3C]"
-                      >
-                        <Plus className="h-4 w-4" />
                       </button>
                     </div>
                   </div>

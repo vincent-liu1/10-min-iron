@@ -144,7 +144,7 @@ export function QuickLogModal({
       sessionKind: dayKind === 'core' ? 'core' : 'bonus-strength',
       title: dayTitle,
       format,
-      durationSeconds: dayKind === 'core' ? 600 : 300,
+      durationSeconds: 600,
       exercises,
       feel,
       notes: notes.trim() || undefined,
