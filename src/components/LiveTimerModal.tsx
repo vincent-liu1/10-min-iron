@@ -10,6 +10,8 @@ import {
   Sun,
   Timer,
   Trash2,
+  Video,
+  VideoOff,
   Volume2,
   VolumeX,
   X,
@@ -154,6 +156,7 @@ export function LiveTimerModal({
     B: getSmartInitialReps(exerciseB, lastSummaryB),
   })
   const [confirmExit, setConfirmExit] = useState(false)
+  const [showMobileCoachVideo, setShowMobileCoachVideo] = useState(true)
 
   const lastTickRef = useRef<number>(0)
   const lastCueRef = useRef<string>('')
@@ -621,89 +624,193 @@ export function LiveTimerModal({
       </div>
 
       {/* Main Content: 1-Col Folded (466x678), 2-Pane Split Unfolded (890x626) */}
-      <div className="duo-shell safe-x flex-1 overflow-y-auto py-3 md:flex md:items-center">
+      <div
+        className={`duo-shell safe-x flex-1 overflow-y-auto md:flex md:items-center md:py-2.5 ${
+          phase === 'ramp-up' ? 'py-2' : 'py-2.5'
+        }`}
+      >
         <div className="duo-book-grid w-full md:items-center">
-          {/* LEFT PANE: Apple Activity Circular Ring Timer */}
-          <div className="flex flex-col items-center justify-center">
-            <div className="duo-timer-ring relative flex items-center justify-center">
-              <svg
-                className="absolute inset-0 h-full w-full -rotate-90"
-                viewBox="0 0 208 208"
-                aria-hidden="true"
+          {/* LEFT PANE: Apple Activity Circular Ring Timer + Unfolded Live Coach Stage */}
+          <div className="flex flex-col items-center justify-center md:w-full md:gap-3">
+            <div className="flex w-full flex-col items-center md:flex-row md:items-center md:gap-4">
+              <div
+                className={`relative flex shrink-0 items-center justify-center md:h-40 md:w-40 ${
+                  phase === 'ramp-up'
+                    ? 'h-[120px] w-[120px]'
+                    : 'h-[152px] w-[152px] [@media(max-height:700px)]:h-[138px] [@media(max-height:700px)]:w-[138px]'
+                }`}
               >
-                <circle
-                  cx="104"
-                  cy="104"
-                  r={ringRadius}
-                  fill="none"
-                  stroke="rgba(255,255,255,0.12)"
-                  strokeWidth="10"
-                />
-                <circle
-                  cx="104"
-                  cy="104"
-                  r={ringRadius}
-                  fill="none"
-                  stroke={ringStrokeColor}
-                  strokeWidth="10"
-                  strokeLinecap="round"
-                  strokeDasharray={ringCircumference}
-                  strokeDashoffset={ringStrokeDashoffset}
-                  className="transition-[stroke-dashoffset,stroke] duration-150"
-                />
-              </svg>
-
-              <div className="relative text-center">
-                <div
-                  className={`font-rounded text-[52px] font-bold leading-none tracking-tight tabular-nums sm:text-[60px] ${
-                    phase === 'work' && format === 'emom' && emomMinuteSecLeft <= 3
-                      ? 'text-[#FF9F0A]'
-                      : 'text-white'
-                  }`}
+                <svg
+                  className="absolute inset-0 h-full w-full -rotate-90"
+                  viewBox="0 0 208 208"
+                  aria-hidden="true"
                 >
-                  {phase === 'work' && format === 'emom'
-                    ? formatDuration(emomMinuteSecLeft)
-                    : formatDuration(workRemainingSec)}
-                </div>
-                <div className="mt-1.5 text-[12px] font-medium text-[#8E8E93] tabular-nums">
-                  {phase === 'ramp-up'
-                    ? 'Warm-Up'
-                    : format === 'emom'
-                      ? `${formatDuration(workRemainingSec)} left`
-                      : 'Remaining'}
+                  <circle
+                    cx="104"
+                    cy="104"
+                    r={ringRadius}
+                    fill="none"
+                    stroke="rgba(255,255,255,0.12)"
+                    strokeWidth="10"
+                  />
+                  <circle
+                    cx="104"
+                    cy="104"
+                    r={ringRadius}
+                    fill="none"
+                    stroke={ringStrokeColor}
+                    strokeWidth="10"
+                    strokeLinecap="round"
+                    strokeDasharray={ringCircumference}
+                    strokeDashoffset={ringStrokeDashoffset}
+                    className="transition-[stroke-dashoffset,stroke] duration-150"
+                  />
+                </svg>
+
+                <div className="relative text-center">
+                  <div
+                    className={`font-rounded font-bold leading-none tracking-tight tabular-nums ${
+                      phase === 'ramp-up'
+                        ? 'text-[34px] md:text-[42px]'
+                        : 'text-[42px] md:text-[42px]'
+                    } ${
+                      phase === 'work' && format === 'emom' && emomMinuteSecLeft <= 3
+                        ? 'text-[#FF9F0A]'
+                        : 'text-white'
+                    }`}
+                  >
+                    {phase === 'work' && format === 'emom'
+                      ? formatDuration(emomMinuteSecLeft)
+                      : formatDuration(workRemainingSec)}
+                  </div>
+                  <div className="mt-1 text-[11px] font-medium text-[#8E8E93] tabular-nums md:text-[12px]">
+                    {phase === 'ramp-up'
+                      ? 'Warm-Up'
+                      : format === 'emom'
+                        ? `${formatDuration(workRemainingSec)} left`
+                        : 'Remaining'}
+                  </div>
                 </div>
               </div>
+
+              {/* Unfolded / Desktop Side Status Column (Beside Compact Ring) */}
+              <div className="hidden min-w-0 flex-1 flex-col items-start justify-center md:flex">
+                {phase === 'ramp-up' ? (
+                  <div className="space-y-2 text-left">
+                    <span className="inline-flex items-center rounded-full bg-[#64D2FF]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#64D2FF]">
+                      Warm-Up · Up First {activeSlot}
+                    </span>
+                    <p className="text-[12px] leading-snug text-[#8E8E93]">
+                      Confirm dials are locked and complete 3–5 light prep reps.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleSkipRampUp}
+                      className="inline-flex h-10 items-center gap-2 rounded-full bg-[#FF9F0A] px-4 text-[13px] font-semibold text-black transition active:opacity-75"
+                    >
+                      <FastForward className="h-4 w-4" />
+                      <span>Skip Ramp-Up</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="w-full space-y-1.5 text-left">
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.07] px-2.5 py-0.5 text-[11px] font-semibold text-white/90">
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{ backgroundColor: ringStrokeColor }}
+                      />
+                      <span>Active · {activeSlot}</span>
+                      {format === 'emom' && (
+                        <span className="text-[#8E8E93] tabular-nums">
+                          · Min {emomMinuteNumber}/{totalWorkMinutes}
+                        </span>
+                      )}
+                    </div>
+                    <div className="font-display truncate text-[18px] font-bold leading-tight text-white">
+                      {activeExercise.shortName}
+                    </div>
+                    <div
+                      className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium transition ${
+                        format === 'emom' && emomMinuteSecLeft <= 10
+                          ? 'bg-[#FF9F0A]/18 text-[#FF9F0A]'
+                          : 'bg-[#1C1C1E] text-[#8E8E93]'
+                      }`}
+                    >
+                      <span className="shrink-0">
+                        {format === 'emom' ? 'Next:' : 'Paired:'}
+                      </span>
+                      <span className="truncate font-semibold text-white">
+                        {nextExercise.shortName}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Folded / Mobile Under-Ring Status */}
+              {phase === 'work' && format === 'emom' && (
+                <div className="mt-2 rounded-full bg-[#1C1C1E] px-3.5 py-1 text-[12px] font-medium text-[#8E8E93] md:hidden">
+                  Next: <span className="text-white">{nextExercise.shortName}</span>
+                </div>
+              )}
+
+              {phase === 'ramp-up' && (
+                <div className="mt-1.5 w-full space-y-1.5 text-center md:hidden">
+                  <p className="text-[11px] leading-tight text-[#8E8E93]">
+                    Confirm dials are locked and complete 3–5 light prep reps.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleSkipRampUp}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#FF9F0A] px-4 text-[13px] font-semibold text-black transition active:opacity-75"
+                  >
+                    <FastForward className="h-3.5 w-3.5" />
+                    <span>Skip Ramp-Up</span>
+                  </button>
+                </div>
+              )}
             </div>
 
-            {phase === 'work' && format === 'emom' && (
-              <div className="mt-2.5 rounded-full bg-[#1C1C1E] px-3.5 py-1 text-[12px] font-medium text-[#8E8E93]">
-                Next: <span className="text-white">{nextExercise.shortName}</span>
+            {/* Unfolded / Desktop Live Coach Looping Video Stage (Both Ramp-Up & Work) */}
+            <div className="relative hidden w-full md:block">
+              <ExerciseAnimation exercise={activeExercise} liveCoach />
+              <div className="pointer-events-none absolute top-2 left-2.5 z-10 flex max-w-[64%] items-center gap-1.5 rounded-full border border-white/[0.12] bg-black/60 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-md">
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: ringStrokeColor }}
+                />
+                <span className="shrink-0 text-white/75">
+                  {phase === 'ramp-up'
+                    ? `Up First · ${activeSlot}`
+                    : `Active · ${activeSlot}`}
+                </span>
+                <span className="truncate text-white">{activeExercise.shortName}</span>
               </div>
-            )}
-
-            {phase === 'ramp-up' && (
-              <div className="mt-3 w-full space-y-2.5 text-center">
-                <p className="text-[12px] text-[#8E8E93]">
-                  Confirm dials are locked and complete 3–5 light prep reps.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleSkipRampUp}
-                  className="inline-flex h-11 items-center gap-2 rounded-full bg-[#FF9F0A] px-5 text-[14px] font-semibold text-black transition active:opacity-75"
-                >
-                  <FastForward className="h-4 w-4" />
-                  <span>Skip Ramp-Up</span>
-                </button>
-              </div>
-            )}
+              {phase === 'work' && (
+                <div className="pointer-events-none absolute bottom-2 left-2.5 z-10 max-w-[64%] truncate rounded-full border border-white/[0.1] bg-black/55 px-2.5 py-0.5 text-[10px] font-medium text-white/75 backdrop-blur-md">
+                  Next:{' '}
+                  <span className="font-semibold text-white">
+                    {nextExercise.shortName}
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* RIGHT PANE: Active Exercise + Rest Timer + Quick-Tap Set Logger */}
           <div className="space-y-3">
             {/* Active Exercise Card */}
-            <div className="ios-card p-4">
+            <div
+              className={`ios-card ${
+                phase === 'ramp-up' ? 'p-3 md:p-4' : 'p-3.5 md:p-4'
+              }`}
+            >
               {(format === 'density' || phase === 'ramp-up') && (
-                <div className="mb-3 grid grid-cols-2 gap-1 rounded-[12px] bg-[#2C2C2E] p-1">
+                <div
+                  className={`grid grid-cols-2 gap-1 rounded-[12px] bg-[#2C2C2E] p-1 ${
+                    phase === 'ramp-up' ? 'mb-2 md:mb-3' : 'mb-2.5 md:mb-3'
+                  }`}
+                >
                   {(['A', 'B'] as const).map((slot) => {
                     const ex = slot === 'A' ? exerciseA : exerciseB
                     const active = activeSlot === slot
@@ -712,9 +819,9 @@ export function LiveTimerModal({
                         key={slot}
                         type="button"
                         onClick={() => setManualSlot(slot)}
-                        className={`min-h-10 rounded-[9px] px-2 text-[12px] font-semibold transition ${
-                          active ? 'bg-[#48484A] text-white' : 'text-[#8E8E93]'
-                        }`}
+                        className={`rounded-[9px] px-2 text-[12px] font-semibold transition ${
+                          phase === 'ramp-up' ? 'min-h-9 md:min-h-10' : 'min-h-10'
+                        } ${active ? 'bg-[#48484A] text-white' : 'text-[#8E8E93]'}`}
                       >
                         {slot} · {ex.shortName}
                       </button>
@@ -723,50 +830,99 @@ export function LiveTimerModal({
                 </div>
               )}
 
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div
-                    className={`text-[12px] font-semibold ${
-                      activeSlot === 'A'
-                        ? isCore
-                          ? 'text-[#FF9F0A]'
-                          : 'text-[#64D2FF]'
-                        : isCore
-                          ? 'text-[#30D158]'
-                          : 'text-[#0A84FF]'
+              <div className="flex items-center justify-between gap-2">
+                <div
+                  className={`text-[12px] font-semibold ${
+                    activeSlot === 'A'
+                      ? isCore
+                        ? 'text-[#FF9F0A]'
+                        : 'text-[#64D2FF]'
+                      : isCore
+                        ? 'text-[#30D158]'
+                        : 'text-[#0A84FF]'
+                  }`}
+                >
+                  {phase === 'ramp-up'
+                    ? `Up First · Exercise ${activeSlot}`
+                    : `Active · Exercise ${activeSlot}`}
+                </div>
+
+                {phase === 'work' && (
+                  <button
+                    type="button"
+                    onClick={() => setShowMobileCoachVideo((v) => !v)}
+                    aria-pressed={showMobileCoachVideo}
+                    aria-label={
+                      showMobileCoachVideo ? 'Hide coach video' : 'Show coach video'
+                    }
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition active:opacity-75 md:hidden ${
+                      showMobileCoachVideo
+                        ? 'bg-[#FF9F0A]/18 text-[#FF9F0A]'
+                        : 'bg-[#2C2C2E] text-[#8E8E93]'
                     }`}
                   >
-                    {phase === 'ramp-up'
-                      ? `Up First · Exercise ${activeSlot}`
-                      : `Active · Exercise ${activeSlot}`}
-                  </div>
-                  <h2 className="font-display mt-0.5 text-[22px] font-bold leading-tight text-white">
-                    {activeExercise.name}
-                  </h2>
-                </div>
-                {isBowflexEquipment(activeExercise.equipment) && activeWeight !== undefined && (
-                  <span className="font-rounded shrink-0 rounded-full bg-[#2C2C2E] px-3 py-1 text-[13px] font-semibold text-[#FF9F0A] tabular-nums">
-                    {formatDialWeight(activeExercise, activeWeight)}
-                  </span>
+                    {showMobileCoachVideo ? (
+                      <Video className="h-3 w-3" />
+                    ) : (
+                      <VideoOff className="h-3 w-3" />
+                    )}
+                    <span>Coach Video</span>
+                  </button>
                 )}
               </div>
 
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
+              <div className="mt-0.5 flex items-start justify-between gap-2">
+                <h2
+                  className={`font-display font-bold leading-tight text-white ${
+                    phase === 'ramp-up'
+                      ? 'text-[19px] md:text-[22px]'
+                      : 'text-[20px] md:text-[22px]'
+                  }`}
+                >
+                  {activeExercise.name}
+                </h2>
+                {isBowflexEquipment(activeExercise.equipment) &&
+                  activeWeight !== undefined && (
+                    <span className="font-rounded shrink-0 rounded-full bg-[#2C2C2E] px-3 py-1 text-[13px] font-semibold text-[#FF9F0A] tabular-nums">
+                      {formatDialWeight(activeExercise, activeWeight)}
+                    </span>
+                  )}
+              </div>
+
+              {phase === 'ramp-up' && (
+                <div className="mt-2 md:hidden">
+                  <ExerciseAnimation
+                    exercise={activeExercise}
+                    compact
+                    mediaHeightClass="h-[124px]"
+                  />
+                </div>
+              )}
+
+              {phase === 'work' && showMobileCoachVideo && (
+                <div className="mt-2.5 md:hidden">
+                  <ExerciseAnimation
+                    exercise={activeExercise}
+                    compact
+                    mediaHeightClass="h-[116px]"
+                  />
+                </div>
+              )}
+
+              <div
+                className={`flex flex-wrap gap-1.5 ${
+                  phase === 'ramp-up' ? 'mt-2 md:mt-2.5' : 'mt-2.5'
+                }`}
+              >
                 {activeExercise.cues.map((cue) => (
                   <span
                     key={cue}
-                    className="rounded-full bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-[#EBEBF5]/80"
+                    className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-medium text-[#EBEBF5]/80 md:py-1"
                   >
                     {cue}
                   </span>
                 ))}
               </div>
-
-              {phase === 'ramp-up' && (
-                <div className="mt-3">
-                  <ExerciseAnimation exercise={activeExercise} compact />
-                </div>
-              )}
             </div>
 
             {/* Density One-Tap Rest Timer + Auto-Rest Toggle */}

@@ -144,6 +144,97 @@ export function playTapTick(muted: boolean): void {
   playSequence([{ freq: 520, startOffset: 0, duration: 0.04, type: 'sine', gain: 0.09 }], muted)
 }
 
+let cachedClickNoiseBuffer: AudioBuffer | null = null
+let cachedClickNoiseRate = 0
+
+function getClickNoiseBuffer(ctx: AudioContext): AudioBuffer {
+  if (cachedClickNoiseBuffer && cachedClickNoiseRate === ctx.sampleRate) {
+    return cachedClickNoiseBuffer
+  }
+  const length = Math.max(1, Math.floor(ctx.sampleRate * 0.016))
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate)
+  const data = buffer.getChannelData(0)
+  for (let i = 0; i < length; i++) {
+    const decay = Math.exp((-i / length) * 6.5)
+    data[i] = (Math.random() * 2 - 1) * decay
+  }
+  cachedClickNoiseBuffer = buffer
+  cachedClickNoiseRate = ctx.sampleRate
+  return buffer
+}
+
+/**
+ * Tactile Bowflex mechanical click-stop detent tick (~22ms):
+ * High-frequency crisp metallic snap + bandpass transient + subtle low thud body,
+ * paired with a light haptic pulse where supported.
+ */
+export function playDialClick(muted = false): void {
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try {
+      navigator.vibrate(8)
+    } catch {
+      // Ignore vibration errors on unsupported or restricted browsers
+    }
+  }
+
+  if (muted) return
+  const ctx = getAudioContext()
+  if (!ctx) return
+
+  try {
+    const now = ctx.currentTime
+
+    // 1. Crisp metallic detent transient (filtered micro noise burst, ~14ms)
+    const noiseSrc = ctx.createBufferSource()
+    noiseSrc.buffer = getClickNoiseBuffer(ctx)
+    const bandpass = ctx.createBiquadFilter()
+    bandpass.type = 'bandpass'
+    bandpass.frequency.setValueAtTime(3200, now)
+    bandpass.Q.setValueAtTime(1.8, now)
+    const noiseGain = ctx.createGain()
+    noiseGain.gain.setValueAtTime(0.22, now)
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.015)
+
+    noiseSrc.connect(bandpass)
+    bandpass.connect(noiseGain)
+    noiseGain.connect(ctx.destination)
+    noiseSrc.start(now)
+    noiseSrc.stop(now + 0.018)
+
+    // 2. High-frequency machined click snap (~12ms rapid pitch drop)
+    const snapOsc = ctx.createOscillator()
+    const snapGain = ctx.createGain()
+    snapOsc.type = 'triangle'
+    snapOsc.frequency.setValueAtTime(2400, now)
+    snapOsc.frequency.exponentialRampToValueAtTime(820, now + 0.012)
+    snapGain.gain.setValueAtTime(0.0001, now)
+    snapGain.gain.exponentialRampToValueAtTime(0.11, now + 0.0015)
+    snapGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.014)
+
+    snapOsc.connect(snapGain)
+    snapGain.connect(ctx.destination)
+    snapOsc.start(now)
+    snapOsc.stop(now + 0.018)
+
+    // 3. Subtle low anodized-body detent thud (~22ms)
+    const thudOsc = ctx.createOscillator()
+    const thudGain = ctx.createGain()
+    thudOsc.type = 'sine'
+    thudOsc.frequency.setValueAtTime(215, now)
+    thudOsc.frequency.exponentialRampToValueAtTime(72, now + 0.022)
+    thudGain.gain.setValueAtTime(0.0001, now)
+    thudGain.gain.exponentialRampToValueAtTime(0.16, now + 0.002)
+    thudGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.024)
+
+    thudOsc.connect(thudGain)
+    thudGain.connect(ctx.destination)
+    thudOsc.start(now)
+    thudOsc.stop(now + 0.028)
+  } catch {
+    // Fail gracefully if Web Audio is unavailable or blocked
+  }
+}
+
 /* ==================== SPOKEN VOICE CUES (WEB SPEECH API) ==================== */
 
 export function isVoiceSupported(): boolean {

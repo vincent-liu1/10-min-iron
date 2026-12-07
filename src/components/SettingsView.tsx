@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   AudioLines,
+  Calendar,
   Check,
   Download,
   FileSpreadsheet,
@@ -30,12 +31,17 @@ import {
   unlockVoice,
 } from '../utils/audio'
 import {
+  downloadWorkoutCalendarIcs,
+  getCoreScheduleDays,
+} from '../utils/calendarIcs'
+import {
   exportBackupJson,
   exportWorkoutsCsv,
   parseImportBackupJson,
 } from '../utils/storage'
 import { CustomExerciseModal } from './CustomExerciseModal'
 import { InstallAppCard } from './InstallAppCard'
+import { OfflineVideoCacheCard } from './OfflineVideoCacheCard'
 
 interface SettingsViewProps {
   state: AppDataState
@@ -78,10 +84,45 @@ export function SettingsView({
   const [editingCustom, setEditingCustom] = useState<ExerciseDefinition | null>(null)
   const [editingDayTitle, setEditingDayTitle] = useState<DayOfWeek | null>(null)
   const [dayTitleDraft, setDayTitleDraft] = useState<string>('')
+  const [reminderTime, setReminderTime] = useState<string>('12:15')
+  const [calendarSavedNote, setCalendarSavedNote] = useState<string | null>(null)
 
-  const coreCount = WEEK_DAY_ORDER.filter(
-    (dow) => state.settings.dayKinds[dow] === 'core',
-  ).length
+  const coreDays = getCoreScheduleDays(state.settings.dayKinds)
+  const coreCount = coreDays.length
+  const coreDaysSummary =
+    coreDays.length > 0
+      ? `${coreDays.map((dow) => DEFAULT_SCHEDULE[dow].shortLabel).join(', ')} · 10 min`
+      : 'No Core days selected'
+
+  const handleDownloadCalendar = () => {
+    const [rawH, rawM] = reminderTime.split(':')
+    const parsedHour = Number.parseInt(rawH ?? '', 10)
+    const parsedMinute = Number.parseInt(rawM ?? '', 10)
+    const hour = Number.isFinite(parsedHour) ? parsedHour : 12
+    const minute = Number.isFinite(parsedMinute) ? parsedMinute : 15
+
+    downloadWorkoutCalendarIcs({
+      dayKinds: state.settings.dayKinds,
+      customDayTitles: state.settings.customDayTitles,
+      hour,
+      minute,
+      durationMinutes: 10,
+    })
+
+    const period = hour >= 12 ? 'PM' : 'AM'
+    const displayHour = hour % 12 === 0 ? 12 : hour % 12
+    const formattedTime = `${displayHour}:${String(minute).padStart(2, '0')} ${period}`
+    const dayLabels = coreDays
+      .map((dow) => DEFAULT_SCHEDULE[dow].shortLabel)
+      .join(', ')
+
+    const msg = `Apple Calendar reminder (.ics) saved for ${dayLabels} at ${formattedTime}.`
+    setCalendarSavedNote(`Saved .ics for ${formattedTime} — open to add to Calendar.`)
+    setStatusMessage({
+      type: 'success',
+      text: msg,
+    })
+  }
 
   const handleExport = () => {
     const json = exportBackupJson(state)
@@ -145,6 +186,7 @@ export function SettingsView({
         {/* LEFT PANE */}
         <div className="space-y-4">
           <InstallAppCard pwa={pwa} />
+          <OfflineVideoCacheCard />
 
           {/* Audio & Timers */}
           <section className="ios-card overflow-hidden">
@@ -521,6 +563,61 @@ export function SettingsView({
                 )
               })}
             </div>
+          </section>
+
+          {/* WFH Daily Reminder (Calendar) */}
+          <section className="ios-card p-4">
+            <div className="flex items-start gap-3">
+              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0A84FF]/15 text-[#0A84FF]">
+                <Calendar className="h-4 w-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 className="font-display text-[15px] font-semibold text-white">
+                  WFH Daily Reminder (Calendar)
+                </h2>
+                <p className="mt-0.5 text-[12px] font-medium text-[#FF9F0A]">
+                  {coreDaysSummary}
+                </p>
+                <p className="mt-1 text-[12px] leading-snug text-[#8E8E93]">
+                  Blocks a recurring 10-minute focus slot on your Core days with a 5-min Bowflex pre-dial alert.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-3 flex items-center justify-between gap-3 rounded-[12px] bg-[#2C2C2E] px-3 py-2.5">
+              <label
+                htmlFor="wfh-reminder-time"
+                className="text-[13px] font-medium text-white"
+              >
+                Workout Time
+              </label>
+              <input
+                id="wfh-reminder-time"
+                type="time"
+                value={reminderTime}
+                onChange={(e) => {
+                  setReminderTime(e.target.value || '12:15')
+                  setCalendarSavedNote(null)
+                }}
+                className="rounded-[9px] bg-[#1C1C1E] px-2.5 py-1.5 text-[14px] font-semibold text-white tabular-nums outline-none ring-1 ring-white/[0.1] focus:ring-[#0A84FF]"
+              />
+            </div>
+
+            <button
+              type="button"
+              disabled={coreCount === 0}
+              onClick={handleDownloadCalendar}
+              className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-[12px] bg-[#0A84FF] px-4 text-[13px] font-semibold text-white transition active:opacity-75 disabled:opacity-35"
+            >
+              <Calendar className="h-4 w-4" />
+              <span>Add to Apple Calendar (.ics)</span>
+            </button>
+
+            {calendarSavedNote && (
+              <p className="mt-2 text-center text-[11px] font-medium text-[#30D158]">
+                {calendarSavedNote}
+              </p>
+            )}
           </section>
 
           {/* Custom Exercises Library */}

@@ -14,7 +14,6 @@ import { useState } from 'react'
 import {
   EQUIPMENT_SHORT_LABELS,
   formatDialWeight,
-  getIncrements,
   getTotalLoadLbs,
   isAtMaxBowflexWeight,
   isAtMinBowflexWeight,
@@ -29,6 +28,8 @@ import type {
   ExerciseSessionSummary,
   LevelUpSuggestion,
 } from '../types'
+import { playDialClick } from '../utils/audio'
+import { BowflexDialPicker } from './BowflexDialPicker'
 import { ExerciseAnimation } from './ExerciseAnimation'
 
 interface ExerciseCardProps {
@@ -160,7 +161,10 @@ export function ExerciseCard({
                 weight < levelUpSuggestion.suggestedWeight && (
                   <button
                     type="button"
-                    onClick={() => onSelectWeight(levelUpSuggestion.suggestedWeight)}
+                    onClick={() => {
+                      playDialClick(false)
+                      onSelectWeight(levelUpSuggestion.suggestedWeight)
+                    }}
                     className="mt-1.5 inline-flex items-center rounded-full bg-[#30D158] px-2.5 py-0.5 text-[11px] font-semibold text-black active:opacity-75"
                   >
                     Apply {formatDialWeight(exercise, levelUpSuggestion.suggestedWeight)}
@@ -181,14 +185,17 @@ export function ExerciseCard({
         </div>
       )}
 
-      {/* Apple-Style Bowflex Dial Weight Stepper + 1-Tap Full Dial Picker */}
+      {/* Apple-Style Bowflex Dial Weight Stepper + Tactile Dial Picker */}
       {usesBowflex && bowflexEquipment && weight !== undefined && (
         <div className="mt-3.5 rounded-[16px] bg-[#2C2C2E] px-2.5 py-2">
           <div className="flex items-center justify-between gap-3">
             <button
               type="button"
               disabled={atMin}
-              onClick={() => onStepWeight(-1)}
+              onClick={() => {
+                playDialClick(false)
+                onStepWeight(-1)
+              }}
               aria-label={`Decrease ${exercise.name} dial weight`}
               className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.1] text-white transition active:bg-white/[0.2] disabled:opacity-25"
             >
@@ -223,7 +230,10 @@ export function ExerciseCard({
             <button
               type="button"
               disabled={atMax}
-              onClick={() => onStepWeight(1)}
+              onClick={() => {
+                playDialClick(false)
+                onStepWeight(1)
+              }}
               aria-label={`Increase ${exercise.name} dial weight`}
               className="flex h-11 w-11 items-center justify-center rounded-full bg-[#FF9F0A] text-black transition active:opacity-75 disabled:opacity-25"
             >
@@ -232,30 +242,13 @@ export function ExerciseCard({
           </div>
 
           {dialOpen && (
-            <div className="mt-2.5 border-t border-white/[0.08] pt-2.5">
-              <div className="grid grid-cols-5 gap-1.5">
-                {getIncrements(bowflexEquipment).map((step) => {
-                  const isActive = step === weight
-                  return (
-                    <button
-                      key={step}
-                      type="button"
-                      onClick={() => {
-                        onSelectWeight(step)
-                        setDialOpen(false)
-                      }}
-                      className={`min-h-9 rounded-[10px] text-[12px] font-semibold tabular-nums transition ${
-                        isActive
-                          ? 'bg-[#FF9F0A] text-black'
-                          : 'bg-[#1C1C1E] text-white/90 active:bg-white/[0.15]'
-                      }`}
-                    >
-                      {step}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
+            <BowflexDialPicker
+              equipment={bowflexEquipment}
+              exercise={exercise}
+              weight={weight}
+              onSelectWeight={onSelectWeight}
+              onClose={() => setDialOpen(false)}
+            />
           )}
         </div>
       )}

@@ -18,6 +18,7 @@ import {
   hasBowflexDialConflict,
   isBowflexEquipment,
 } from '../data/bowflex'
+import { getDemoPosterUrl, getDemoVideoUrl } from '../data/demoVideos'
 import { getExercise, THURSDAY_ABS_FINISHERS } from '../data/exercises'
 import type {
   AbsFinisherId,
@@ -32,6 +33,7 @@ import type {
 } from '../types'
 import { unlockAudio, unlockVoice } from '../utils/audio'
 import { computeExercisePRs, getLastExerciseSummary } from '../utils/overload'
+import { ExerciseAnimation } from './ExerciseAnimation'
 import { ExerciseCard } from './ExerciseCard'
 
 const DURATION_OPTIONS: readonly SessionDurationMinutes[] = [5, 8, 10, 12, 15]
@@ -222,6 +224,42 @@ export function TodayView({
                 </button>
               </div>
 
+              <div className="relative mt-3 aspect-video w-full overflow-hidden rounded-[14px] border border-white/[0.06] bg-[#111113]">
+                <video
+                  key={bikeMode}
+                  src={getDemoVideoUrl(
+                    bikeMode === 'hiit'
+                      ? 'stationary-bike-sprint'
+                      : 'stationary-bike-steady',
+                  )}
+                  poster={getDemoPosterUrl(
+                    bikeMode === 'hiit'
+                      ? 'stationary-bike-sprint'
+                      : 'stationary-bike-steady',
+                  )}
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  preload="metadata"
+                  aria-label={
+                    bikeMode === 'hiit'
+                      ? '10-Min Bike HIIT sprint preview'
+                      : 'Steady Spin preview'
+                  }
+                  className="pointer-events-none h-full w-full object-cover"
+                />
+                <span
+                  className={`pointer-events-none absolute top-2 right-2.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold backdrop-blur-md ${
+                    bikeMode === 'hiit'
+                      ? 'border-[#FF9F0A]/35 bg-[#FF9F0A]/20 text-[#FF9F0A]'
+                      : 'border-white/[0.1] bg-black/50 text-[#64D2FF]'
+                  }`}
+                >
+                  {bikeMode === 'hiit' ? 'Standing HIIT' : 'Zone 2 Spin'}
+                </span>
+              </div>
+
               {bikeMode === 'hiit' ? (
                 <div className="mt-3 rounded-[14px] bg-[#2C2C2E]/70 p-3">
                   <div className="flex items-center justify-between text-[11px] font-medium text-[#8E8E93]">
@@ -311,6 +349,10 @@ export function TodayView({
                 >
                   {includeAbsFinisher ? 'On' : 'Off'}
                 </button>
+              </div>
+
+              <div className="mt-3">
+                <ExerciseAnimation exercise={getExercise(selectedFinisher)} />
               </div>
 
               <div className="mt-3 grid grid-cols-3 gap-1 rounded-[12px] bg-[#2C2C2E] p-1">

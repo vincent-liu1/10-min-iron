@@ -10,7 +10,8 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { THURSDAY_ABS_FINISHERS } from '../data/exercises'
+import { getDemoPosterUrl, getDemoVideoUrl } from '../data/demoVideos'
+import { getExercise, THURSDAY_ABS_FINISHERS } from '../data/exercises'
 import { formatDuration } from '../data/schedule'
 import { useWakeLock } from '../hooks/useWakeLock'
 import type { AbsFinisherId, BikeMode, DayOfWeek, WorkoutSession } from '../types'
@@ -25,6 +26,7 @@ import {
   unlockAudio,
   unlockVoice,
 } from '../utils/audio'
+import { ExerciseAnimation } from './ExerciseAnimation'
 
 interface BikeSegment {
   id: string
@@ -575,40 +577,84 @@ export function BikeTimerModal({
               </div>
             </div>
 
-            {/* RIGHT PANE */}
-            <div>
-              {bikeMode === 'hiit' ? (
-                <div className="ios-card p-6 text-center">
-                  <div
-                    className={`inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold uppercase tracking-wide ${
-                      phaseTextColor[hiitState.segment.kind]
-                    }`}
-                  >
-                    {hiitState.segment.kind === 'sprint' && (
-                      <Flame className="h-4 w-4 fill-current" />
-                    )}
-                    <span>{hiitState.segment.label}</span>
+            {/* RIGHT PANE: Pixel-Locked Peloton/Fitness+ Live Bike Stage & Interval Cue */}
+            <div className="space-y-3">
+              {(() => {
+                const isSprintPhase =
+                  bikeMode === 'hiit' && hiitState.segment.kind === 'sprint'
+                const bikeVideoId = isSprintPhase
+                  ? 'stationary-bike-sprint'
+                  : 'stationary-bike-steady'
+                return (
+                  <div className="ios-card overflow-hidden p-3 sm:p-4">
+                    <div className="relative aspect-video w-full overflow-hidden rounded-[14px] border border-white/[0.06] bg-[#111113]">
+                      <video
+                        key={bikeVideoId}
+                        src={getDemoVideoUrl(bikeVideoId)}
+                        poster={getDemoPosterUrl(bikeVideoId)}
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        preload="auto"
+                        aria-label={
+                          isSprintPhase
+                            ? 'Stationary bike standing sprint climb'
+                            : 'Stationary bike steady seated spin'
+                        }
+                        className="pointer-events-none h-full w-full object-cover"
+                      />
+                      <span
+                        className={`pointer-events-none absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide backdrop-blur-md ${
+                          isSprintPhase
+                            ? 'border-[#FF9F0A]/40 bg-[#FF9F0A]/25 text-[#FF9F0A]'
+                            : 'border-white/[0.12] bg-black/55 text-[#64D2FF]'
+                        }`}
+                      >
+                        {isSprintPhase && <Flame className="h-3 w-3 fill-current" />}
+                        <span>
+                          {isSprintPhase ? 'Sprint · Standing Climb' : 'Seated · Zone 2'}
+                        </span>
+                      </span>
+                    </div>
+
+                    <div className="mt-3 text-center">
+                      {bikeMode === 'hiit' ? (
+                        <>
+                          <div
+                            className={`inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold uppercase tracking-wide ${
+                              phaseTextColor[hiitState.segment.kind]
+                            }`}
+                          >
+                            {hiitState.segment.kind === 'sprint' && (
+                              <Flame className="h-3.5 w-3.5 fill-current" />
+                            )}
+                            <span>{hiitState.segment.label}</span>
+                          </div>
+                          <p className="font-display mt-1 text-[18px] font-bold leading-snug text-white sm:text-[20px]">
+                            {hiitState.segment.cue}
+                          </p>
+                          {hiitState.index < segments.length - 1 && (
+                            <p className="mt-1.5 text-[12px] text-[#8E8E93]">
+                              Up Next: {segments[hiitState.index + 1].label} (
+                              {formatDuration(segments[hiitState.index + 1].durationSec)})
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <div className="text-[12px] font-semibold uppercase tracking-wide text-[#64D2FF]">
+                            Steady Spin
+                          </div>
+                          <p className="font-display mt-1 text-[18px] font-bold leading-snug text-white sm:text-[20px]">
+                            Conversational pace · Smooth 75–90 RPM
+                          </p>
+                        </>
+                      )}
+                    </div>
                   </div>
-                  <p className="font-display mt-2 text-[22px] font-bold text-white leading-snug">
-                    {hiitState.segment.cue}
-                  </p>
-                  {hiitState.index < segments.length - 1 && (
-                    <p className="mt-3 text-[13px] text-[#8E8E93]">
-                      Up Next: {segments[hiitState.index + 1].label} (
-                      {formatDuration(segments[hiitState.index + 1].durationSec)})
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <div className="ios-card p-6 text-center">
-                  <div className="text-[13px] font-semibold uppercase tracking-wide text-[#64D2FF]">
-                    Steady Spin
-                  </div>
-                  <p className="font-display mt-2 text-[22px] font-bold text-white leading-snug">
-                    Conversational pace · Smooth 75–90 RPM
-                  </p>
-                </div>
-              )}
+                )
+              })()}
             </div>
           </div>
         )}
@@ -711,16 +757,23 @@ export function BikeTimerModal({
               </div>
             </div>
 
-            <div className="ios-card p-6 text-center">
-              <div className="text-[13px] font-semibold text-[#30D158]">
-                Core Finisher
+            <div className="ios-card space-y-3 p-4 text-center">
+              <ExerciseAnimation
+                exercise={getExercise(selectedFinisher)}
+                liveCoach
+                expandable={false}
+              />
+              <div>
+                <div className="text-[12px] font-semibold uppercase tracking-wide text-[#30D158]">
+                  Core Finisher
+                </div>
+                <h2 className="font-display mt-0.5 text-[22px] font-bold text-white">
+                  {finisherMeta.label}
+                </h2>
+                <p className="mt-1 text-[13px] text-[#8E8E93]">
+                  {finisherMeta.cue}
+                </p>
               </div>
-              <h2 className="font-display mt-1 text-[24px] font-bold text-white">
-                {finisherMeta.label}
-              </h2>
-              <p className="mt-2 text-[14px] text-[#8E8E93]">
-                {finisherMeta.cue}
-              </p>
             </div>
           </div>
         )}

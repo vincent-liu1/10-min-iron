@@ -1,23 +1,51 @@
 import {
   Award,
+  BatteryCharging,
   Check,
   Flame,
   Plus,
+  Share2,
+  ShieldCheck,
   Sparkles,
   Trash2,
   TrendingUp,
 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { formatDialWeight, isBowflexEquipment } from '../data/bowflex'
 import { getExercise } from '../data/exercises'
 import { formatDuration } from '../data/schedule'
 import type { ExerciseDefinition, SessionFeel, WorkoutSession } from '../types'
 import type { ExerciseProgressInsight, StreakStats } from '../utils/overload'
+import { shareWorkoutCard } from '../utils/shareCard'
 
-const FEEL_OPTIONS: readonly { id: SessionFeel; label: string }[] = [
-  { id: 'easy', label: 'Easy' },
-  { id: 'solid', label: 'Solid' },
-  { id: 'hard', label: 'Grinder' },
+const FEEL_OPTIONS: readonly {
+  id: SessionFeel
+  label: string
+  activeClass: string
+  hint: string
+}[] = [
+  {
+    id: 'easy',
+    label: 'Easy',
+    activeClass: 'bg-[#30D158]/22 text-[#30D158]',
+    hint: 'Easy logged — unlocks next Bowflex dial up to 1 rep early',
+  },
+  {
+    id: 'solid',
+    label: 'Solid',
+    activeClass: 'bg-[#48484A] text-white',
+    hint: 'Solid logged — standard progressive overload active',
+  },
+  {
+    id: 'hard',
+    label: 'Grinder',
+    activeClass: 'bg-[#FF9F0A]/22 text-[#FF9F0A]',
+    hint: 'Grinder logged — pauses auto-bump & engages fatigue coaching',
+  },
 ]
+
+const RING_RADIUS = 27
+const RING_CIRCUMFERENCE = Number((2 * Math.PI * RING_RADIUS).toFixed(2))
 
 interface PostWorkoutSummaryProps {
   session: WorkoutSession
@@ -38,6 +66,43 @@ export function PostWorkoutSummary({
 }: PostWorkoutSummaryProps) {
   const isCore = session.sessionKind === 'core'
   const { currentWeek, weeklyStreak } = streakStats
+  const [shareState, setShareState] = useState<
+    'idle' | 'sharing' | 'shared' | 'downloaded'
+  >('idle')
+  const shareTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (shareTimerRef.current !== null) {
+        window.clearTimeout(shareTimerRef.current)
+      }
+    }
+  }, [])
+
+  const handleShareCard = async () => {
+    if (shareState === 'sharing') return
+    setShareState('sharing')
+    try {
+      const outcome = await shareWorkoutCard({
+        session,
+        insights,
+        streakStats,
+        customExercises,
+      })
+      setShareState(outcome)
+      if (shareTimerRef.current !== null) {
+        window.clearTimeout(shareTimerRef.current)
+      }
+      shareTimerRef.current = window.setTimeout(() => {
+        setShareState('idle')
+      }, 2400)
+    } catch {
+      setShareState('idle')
+    }
+  }
+
+  const ringStroke = isCore ? '#30D158' : '#64D2FF'
+  const activeFeelMeta = FEEL_OPTIONS.find((opt) => opt.id === session.feel)
 
   const handleAddQuickSet = (exerciseId: string) => {
     const def = getExercise(exerciseId, customExercises)
@@ -93,14 +158,65 @@ export function PostWorkoutSummary({
 
         {/* Clean Apple Fitness Completion Header */}
         <div className="border-b border-white/[0.08] px-5 pt-4 pb-5 text-center">
-          <div
-            className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full ${
-              isCore
-                ? 'bg-[#30D158]/20 text-[#30D158]'
-                : 'bg-[#0A84FF]/20 text-[#64D2FF]'
-            }`}
-          >
-            <Check className="h-7 w-7 stroke-[2.8]" />
+          <div className="relative mx-auto flex h-[68px] w-[68px] items-center justify-center">
+            <svg
+              viewBox="0 0 68 68"
+              className="absolute inset-0 h-full w-full -rotate-90"
+              aria-hidden="true"
+            >
+              <defs>
+                <filter
+                  id="summary-ring-glow"
+                  x="-30%"
+                  y="-30%"
+                  width="160%"
+                  height="160%"
+                >
+                  <feDropShadow
+                    dx="0"
+                    dy="0"
+                    stdDeviation="2.5"
+                    floodColor={ringStroke}
+                    floodOpacity="0.45"
+                  />
+                </filter>
+              </defs>
+              <circle
+                cx="34"
+                cy="34"
+                r={RING_RADIUS}
+                fill={isCore ? 'rgba(48, 209, 88, 0.12)' : 'rgba(100, 210, 255, 0.12)'}
+                stroke="rgba(255, 255, 255, 0.1)"
+                strokeWidth="4.5"
+              />
+              <circle
+                cx="34"
+                cy="34"
+                r={RING_RADIUS}
+                fill="none"
+                stroke={ringStroke}
+                strokeWidth="4.5"
+                strokeLinecap="round"
+                strokeDasharray={RING_CIRCUMFERENCE}
+                strokeDashoffset={RING_CIRCUMFERENCE}
+                filter="url(#summary-ring-glow)"
+              >
+                <animate
+                  attributeName="stroke-dashoffset"
+                  from={RING_CIRCUMFERENCE}
+                  to="0"
+                  dur="0.68s"
+                  fill="freeze"
+                  calcMode="spline"
+                  keySplines="0.22 1 0.36 1"
+                />
+              </circle>
+            </svg>
+            <Check
+              className={`relative h-7 w-7 stroke-[2.8] ${
+                isCore ? 'text-[#30D158]' : 'text-[#64D2FF]'
+              }`}
+            />
           </div>
           <h2 className="font-display mt-3 text-[24px] font-bold tracking-tight text-white">
             Workout Complete
@@ -139,16 +255,23 @@ export function PostWorkoutSummary({
               {insights.map((insight) => {
                 const isLevelUp =
                   insight.type === 'level-up' || insight.type === 'max-dial'
-                const isPR = insight.isNewPR
+                const isDeloadAdvice = insight.type === 'deload-advice'
+                const isFatigueRadar =
+                  isDeloadAdvice && insight.headline.startsWith('Fatigue Radar')
+                const isPR = insight.isNewPR && !isDeloadAdvice
                 return (
                   <div
                     key={insight.exerciseId}
                     className={`rounded-[18px] p-3.5 ${
                       isLevelUp
                         ? 'bg-[#30D158]/14'
-                        : isPR
-                          ? 'bg-[#FF9F0A]/14'
-                          : 'bg-[#1C1C1E]'
+                        : isDeloadAdvice
+                          ? isFatigueRadar
+                            ? 'border border-[#FF9F0A]/22 bg-[#FF9F0A]/10'
+                            : 'border border-[#64D2FF]/22 bg-[#64D2FF]/10'
+                          : isPR
+                            ? 'bg-[#FF9F0A]/14'
+                            : 'bg-[#1C1C1E]'
                     }`}
                   >
                     <div className="flex items-start gap-3">
@@ -156,13 +279,23 @@ export function PostWorkoutSummary({
                         className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
                           isLevelUp
                             ? 'bg-[#30D158] text-black'
-                            : isPR
-                              ? 'bg-[#FF9F0A] text-black'
-                              : 'bg-[#0A84FF]/20 text-[#64D2FF]'
+                            : isDeloadAdvice
+                              ? isFatigueRadar
+                                ? 'bg-[#FF9F0A]/22 text-[#FF9F0A]'
+                                : 'bg-[#64D2FF]/22 text-[#64D2FF]'
+                              : isPR
+                                ? 'bg-[#FF9F0A] text-black'
+                                : 'bg-[#0A84FF]/20 text-[#64D2FF]'
                         }`}
                       >
                         {isLevelUp ? (
                           <TrendingUp className="h-4 w-4 stroke-[2.5]" />
+                        ) : isDeloadAdvice ? (
+                          isFatigueRadar ? (
+                            <BatteryCharging className="h-4 w-4 stroke-[2.2]" />
+                          ) : (
+                            <ShieldCheck className="h-4 w-4 stroke-[2.2]" />
+                          )
                         ) : isPR ? (
                           <Award className="h-4 w-4 stroke-[2.5]" />
                         ) : (
@@ -174,6 +307,17 @@ export function PostWorkoutSummary({
                           <span className="text-[11px] font-medium text-[#8E8E93]">
                             {insight.exerciseName}
                           </span>
+                          {isDeloadAdvice && (
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                isFatigueRadar
+                                  ? 'bg-[#FF9F0A]/20 text-[#FF9F0A]'
+                                  : 'bg-[#64D2FF]/20 text-[#64D2FF]'
+                              }`}
+                            >
+                              {isFatigueRadar ? 'Recovery Coach' : 'Smart Hold'}
+                            </span>
+                          )}
                           {insight.prBadges?.map((badge) => (
                             <span
                               key={badge}
@@ -302,7 +446,7 @@ export function PostWorkoutSummary({
 
           {/* Effort Feel & Optional 1-Line Session Note */}
           {session.sessionKind !== 'rest' && (
-            <div className="ios-card space-y-3 p-3.5">
+            <div className="ios-card space-y-2.5 p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[12px] font-medium text-[#8E8E93]">
                   How did it feel?
@@ -321,7 +465,7 @@ export function PostWorkoutSummary({
                           })
                         }
                         className={`rounded-[8px] px-3 py-1 text-[12px] font-semibold transition ${
-                          active ? 'bg-[#48484A] text-white' : 'text-[#8E8E93]'
+                          active ? opt.activeClass : 'text-[#8E8E93]'
                         }`}
                       >
                         {opt.label}
@@ -330,6 +474,12 @@ export function PostWorkoutSummary({
                   })}
                 </div>
               </div>
+
+              <p className="text-[11px] leading-snug text-[#8E8E93]">
+                {activeFeelMeta
+                  ? activeFeelMeta.hint
+                  : "Tap to tune next week's Bowflex dial & fatigue coaching"}
+              </p>
 
               <input
                 type="text"
@@ -348,15 +498,40 @@ export function PostWorkoutSummary({
           )}
         </div>
 
-        {/* Done Button */}
+        {/* Footer Actions: Share Card + Done */}
         <div className="border-t border-white/[0.08] px-4 py-3 safe-bottom">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-[52px] w-full items-center justify-center rounded-[16px] bg-white text-[16px] font-semibold text-black transition active:opacity-75"
-          >
-            Done
-          </button>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleShareCard}
+              disabled={shareState === 'sharing'}
+              className={`flex h-[52px] shrink-0 items-center justify-center gap-2 rounded-[16px] border px-4 text-[14px] font-semibold transition active:opacity-75 disabled:opacity-60 ${
+                shareState === 'shared' || shareState === 'downloaded'
+                  ? 'border-[#30D158]/35 bg-[#30D158]/16 text-[#30D158]'
+                  : 'border-white/[0.1] bg-[#2C2C2E] text-white'
+              }`}
+            >
+              {shareState === 'shared' || shareState === 'downloaded' ? (
+                <>
+                  <Check className="h-4 w-4 stroke-[2.5]" />
+                  <span>{shareState === 'shared' ? 'Shared!' : 'Saved PNG'}</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-4 w-4" />
+                  <span>{shareState === 'sharing' ? 'Creating…' : 'Share Card'}</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex h-[52px] flex-1 items-center justify-center rounded-[16px] bg-white text-[16px] font-semibold text-black transition active:opacity-75"
+            >
+              Done
+            </button>
+          </div>
         </div>
       </div>
     </div>

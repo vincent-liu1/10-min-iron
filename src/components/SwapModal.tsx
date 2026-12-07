@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   Check,
   Pencil,
+  Play,
   Plus,
   RotateCcw,
   X,
@@ -12,9 +13,11 @@ import {
   hasBowflexDialConflict,
   isBowflexEquipment,
 } from '../data/bowflex'
+import { getDemoPosterUrl, hasDemoVideo } from '../data/demoVideos'
 import { CATEGORY_LABELS, getAllExercises, getExercise } from '../data/exercises'
 import type { DayKind, DayOfWeek, ExerciseDefinition } from '../types'
 import { CustomExerciseModal } from './CustomExerciseModal'
+import { FormLightboxModal } from './FormLightboxModal'
 
 interface SwapModalProps {
   dayOfWeek: DayOfWeek
@@ -50,6 +53,7 @@ export function SwapModal({
   const [showAllCategories, setShowAllCategories] = useState(false)
   const [creatingCustom, setCreatingCustom] = useState(false)
   const [editingCustom, setEditingCustom] = useState<ExerciseDefinition | null>(null)
+  const [previewExercise, setPreviewExercise] = useState<ExerciseDefinition | null>(null)
 
   const allExercises = getAllExercises(customExercises)
   const candidates = allExercises.filter((ex) => ex.id !== pairedExerciseId)
@@ -61,11 +65,12 @@ export function SwapModal({
   const renderExerciseOption = (ex: ExerciseDefinition) => {
     const isCurrent = ex.id === currentExerciseId
     const hasConflict = hasBowflexDialConflict(ex, pairedEx)
+    const showPoster = hasDemoVideo(ex)
 
     return (
       <div
         key={ex.id}
-        className={`w-full rounded-[16px] border p-3.5 text-left transition ${
+        className={`w-full rounded-[16px] border p-3 text-left transition ${
           isCurrent
             ? 'border-[#FF9F0A]/60 bg-[#FF9F0A]/12'
             : hasConflict
@@ -73,7 +78,34 @@ export function SwapModal({
               : 'border-white/[0.08] bg-[#1C1C1E]'
         }`}
       >
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex items-start justify-between gap-2.5">
+          {showPoster && (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation()
+                setPreviewExercise(ex)
+              }}
+              aria-label={`Preview ${ex.name} form guide`}
+              className="group relative mt-0.5 w-[84px] shrink-0 aspect-video overflow-hidden rounded-[10px] border border-white/[0.08] bg-[#111113] transition active:scale-95"
+            >
+              <img
+                src={getDemoPosterUrl(ex.id)}
+                alt=""
+                width={640}
+                height={360}
+                loading="lazy"
+                decoding="async"
+                className="h-full w-full object-cover transition duration-200 group-hover:scale-105"
+              />
+              <span className="absolute inset-0 flex items-center justify-center bg-black/25 transition group-hover:bg-black/40">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full border border-white/25 bg-black/65 text-white shadow-sm backdrop-blur-sm">
+                  <Play className="ml-0.5 h-2.5 w-2.5 fill-current" />
+                </span>
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => onSelect(ex.id)}
@@ -95,10 +127,10 @@ export function SwapModal({
                 <span className="text-[#30D158]">· Zero Re-Dial</span>
               )}
             </div>
-            <div className="mt-0.5 text-[15px] font-semibold text-white">
+            <div className="mt-0.5 text-[14px] font-semibold leading-snug text-white">
               {ex.name}
             </div>
-            <div className="mt-0.5 text-[12px] text-[#8E8E93]">
+            <div className="mt-0.5 line-clamp-1 text-[11px] text-[#8E8E93]">
               {ex.cues.slice(0, 2).join(' · ')}
             </div>
           </button>
@@ -303,6 +335,12 @@ export function SwapModal({
             setCreatingCustom(false)
             setEditingCustom(null)
           }}
+        />
+      )}
+      {previewExercise && (
+        <FormLightboxModal
+          exercise={previewExercise}
+          onClose={() => setPreviewExercise(null)}
         />
       )}
     </div>

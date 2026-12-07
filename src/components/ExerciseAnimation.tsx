@@ -1,45 +1,13 @@
+import { Maximize2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  getDemoPosterUrl,
+  getDemoVideoUrl,
+  hasDemoVideo,
+} from '../data/demoVideos'
 import { getDefaultAnimationPresetId } from '../data/exercises'
 import type { ExerciseDefinition } from '../types'
-
-const VIDEO_DEMO_IDS = new Set<string>([
-  'barbell-b-stance-rdl',
-  'barbell-bench-press',
-  'barbell-bent-over-row',
-  'barbell-bicep-curls',
-  'barbell-front-squat',
-  'barbell-overhead-press',
-  'barbell-rdl',
-  'barbell-skullcrushers',
-  'barbell-upright-row',
-  'bodyweight-squats',
-  'chest-supported-incline-db-row',
-  'chin-ups',
-  'close-grip-barbell-bench',
-  'db-bench-press',
-  'db-bulgarian-split-squat',
-  'db-goblet-squat',
-  'db-lateral-raises',
-  'db-rdl',
-  'db-rear-delt-flyes',
-  'db-shoulder-press',
-  'dead-bugs',
-  'dip-bar-dips',
-  'forearm-plank',
-  'glute-bridges',
-  'hanging-knee-raises',
-  'heels-elevated-db-squat',
-  'hollow-body-hold',
-  'incline-db-bench-press',
-  'kettlebell-swings',
-  'overhead-db-tricep-extension',
-  'overhead-kb-tricep-extension',
-  'pull-ups',
-  'push-ups',
-  'two-arm-db-bent-over-row',
-  'two-arm-db-bicep-curls',
-  'two-arm-db-hammer-curls',
-])
+import { FormLightboxModal, type PlaybackSpeed } from './FormLightboxModal'
 
 interface Vec2 {
   x: number
@@ -1080,20 +1048,25 @@ function AnimatedDot({
 interface ExerciseAnimationProps {
   exercise: ExerciseDefinition
   compact?: boolean
+  expandable?: boolean
+  liveCoach?: boolean
+  mediaHeightClass?: string
 }
 
-export function ExerciseAnimation({ exercise, compact = false }: ExerciseAnimationProps) {
+export function ExerciseAnimation({
+  exercise,
+  compact = false,
+  expandable = true,
+  liveCoach = false,
+  mediaHeightClass,
+}: ExerciseAnimationProps) {
   const [failedVideoId, setFailedVideoId] = useState<string | null>(null)
+  const [lightboxRate, setLightboxRate] = useState<PlaybackSpeed | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
 
-  const hasVideoDemo =
-    !exercise.isCustom &&
-    VIDEO_DEMO_IDS.has(exercise.id) &&
-    failedVideoId !== exercise.id
-
-  const baseUrl = import.meta.env.BASE_URL
-  const videoSrc = hasVideoDemo ? `${baseUrl}demos/${exercise.id}.mp4` : null
-  const posterSrc = hasVideoDemo ? `${baseUrl}demos/${exercise.id}.jpg` : undefined
+  const showVideo = hasDemoVideo(exercise) && failedVideoId !== exercise.id
+  const videoSrc = showVideo ? getDemoVideoUrl(exercise.id) : null
+  const posterSrc = showVideo ? getDemoPosterUrl(exercise.id) : undefined
 
   const { spec, frames } = useMemo(() => {
     const built = buildExerciseAnimationSpec(exercise)
@@ -1117,32 +1090,67 @@ export function ExerciseAnimation({ exercise, compact = false }: ExerciseAnimati
   }, [videoSrc])
 
   if (videoSrc) {
+    const stageClass = liveCoach
+      ? 'aspect-video rounded-[16px] border border-white/[0.08] bg-[#111113]'
+      : compact
+        ? `${mediaHeightClass ?? 'h-[144px]'} rounded-[14px] border border-white/[0.06] bg-[#111113]`
+        : 'aspect-video rounded-[14px] border border-white/[0.06] bg-[#111113]'
+
     return (
-      <div
-        className={`relative w-full overflow-hidden rounded-[14px] border border-white/[0.06] bg-[#111113] ${
-          compact ? 'h-[144px]' : 'aspect-video'
-        }`}
-      >
-        <video
-          key={exercise.id}
-          ref={videoRef}
-          src={videoSrc}
-          poster={posterSrc}
-          autoPlay
-          loop
-          muted
-          playsInline
-          preload="metadata"
-          aria-label={`${exercise.name} form guide video`}
-          onError={() => setFailedVideoId(exercise.id)}
-          className={`pointer-events-none h-full w-full ${
-            compact ? 'object-contain' : 'object-cover'
-          }`}
-        />
-        <span className="pointer-events-none absolute top-2 right-2.5 rounded-full border border-white/[0.08] bg-black/50 px-2 py-0.5 text-[10px] font-medium text-white/80 backdrop-blur-md">
-          {spec.tempoLabel}
-        </span>
-      </div>
+      <>
+        <div className={`group relative w-full overflow-hidden ${stageClass}`}>
+          <video
+            key={exercise.id}
+            ref={videoRef}
+            src={videoSrc}
+            poster={posterSrc}
+            autoPlay
+            loop
+            muted
+            playsInline
+            preload="metadata"
+            aria-label={`${exercise.name} form guide video`}
+            onError={() => setFailedVideoId(exercise.id)}
+            className={`pointer-events-none h-full w-full ${
+              compact && !liveCoach ? 'object-contain' : 'object-cover'
+            }`}
+          />
+
+          {expandable && (
+            <button
+              type="button"
+              onClick={() => setLightboxRate(1)}
+              aria-label={`Open ${exercise.name} full-screen form guide`}
+              className="absolute inset-0 z-10 cursor-pointer bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF9F0A]"
+            />
+          )}
+
+          <span className="pointer-events-none absolute top-2 right-2.5 z-10 rounded-full border border-white/[0.08] bg-black/50 px-2 py-0.5 text-[10px] font-medium text-white/80 backdrop-blur-md">
+            {spec.tempoLabel}
+          </span>
+
+          {expandable && (
+            <button
+              type="button"
+              onClick={() => setLightboxRate(0.5)}
+              aria-label={`Inspect ${exercise.name} in 0.5x slow motion`}
+              className="absolute right-2.5 bottom-2 z-20 inline-flex items-center gap-1 rounded-full border border-white/[0.12] bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white/90 tabular-nums backdrop-blur-md transition hover:bg-black/75 active:scale-95"
+            >
+              <Maximize2 className="h-2.5 w-2.5 text-[#FF9F0A]" />
+              <span>0.5×</span>
+            </button>
+          )}
+        </div>
+
+        {expandable && lightboxRate !== null && (
+          <FormLightboxModal
+            exercise={exercise}
+            tempoLabel={spec.tempoLabel}
+            initialRate={lightboxRate}
+            onClose={() => setLightboxRate(null)}
+          />
+        )}
+      </>
     )
   }
 
@@ -1154,8 +1162,10 @@ export function ExerciseAnimation({ exercise, compact = false }: ExerciseAnimati
 
   return (
     <div
-      className={`relative overflow-hidden rounded-[14px] border border-white/[0.06] bg-[#141416] ${
-        compact ? 'h-[76px]' : 'h-[92px]'
+      className={`relative overflow-hidden bg-[#141416] ${
+        liveCoach
+          ? 'aspect-video rounded-[16px] border border-white/[0.08]'
+          : `rounded-[14px] border border-white/[0.06] ${compact ? 'h-[76px]' : 'h-[92px]'}`
       }`}
     >
       <span className="pointer-events-none absolute top-2 right-2.5 rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium text-[#8E8E93]">
