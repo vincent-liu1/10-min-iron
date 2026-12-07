@@ -1,14 +1,17 @@
 import {
   ArrowLeftRight,
+  ChevronDown,
   Minus,
   Plus,
   Sparkles,
   TrendingUp,
   X,
 } from 'lucide-react'
+import { useState } from 'react'
 import {
   EQUIPMENT_SHORT_LABELS,
   formatDialWeight,
+  getIncrements,
   getTotalLoadLbs,
   isAtMaxBowflexWeight,
   isAtMinBowflexWeight,
@@ -30,6 +33,7 @@ interface ExerciseCardProps {
   lastSummary?: { dateKey: string; summary: ExerciseSessionSummary } | null
   levelUpSuggestion?: LevelUpSuggestion
   showWednesdayAbsQuickSwap?: boolean
+  onSelectWeight: (weight: number) => void
   onStepWeight: (direction: -1 | 1) => void
   onOpenSwap: () => void
   onQuickSwapExercise?: (exerciseId: string) => void
@@ -50,11 +54,13 @@ export function ExerciseCard({
   lastSummary,
   levelUpSuggestion,
   showWednesdayAbsQuickSwap,
+  onSelectWeight,
   onStepWeight,
   onOpenSwap,
   onQuickSwapExercise,
   onDismissLevelUp,
 }: ExerciseCardProps) {
+  const [dialOpen, setDialOpen] = useState(false)
   const bowflexEquipment = isBowflexEquipment(exercise.equipment)
     ? exercise.equipment
     : null
@@ -143,43 +149,82 @@ export function ExerciseCard({
         </div>
       )}
 
-      {/* Apple-Style Bowflex Dial Weight Stepper */}
-      {usesBowflex && weight !== undefined && (
-        <div className="mt-3.5 flex items-center justify-between gap-3 rounded-[16px] bg-[#2C2C2E] px-2.5 py-2">
-          <button
-            type="button"
-            disabled={atMin}
-            onClick={() => onStepWeight(-1)}
-            aria-label={`Decrease ${exercise.name} dial weight`}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.1] text-white transition active:bg-white/[0.2] disabled:opacity-25"
-          >
-            <Minus className="h-5 w-5 stroke-[2.2]" />
-          </button>
+      {/* Apple-Style Bowflex Dial Weight Stepper + 1-Tap Full Dial Picker */}
+      {usesBowflex && bowflexEquipment && weight !== undefined && (
+        <div className="mt-3.5 rounded-[16px] bg-[#2C2C2E] px-2.5 py-2">
+          <div className="flex items-center justify-between gap-3">
+            <button
+              type="button"
+              disabled={atMin}
+              onClick={() => onStepWeight(-1)}
+              aria-label={`Decrease ${exercise.name} dial weight`}
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.1] text-white transition active:bg-white/[0.2] disabled:opacity-25"
+            >
+              <Minus className="h-5 w-5 stroke-[2.2]" />
+            </button>
 
-          <div className="flex-1 text-center">
-            <div className="font-rounded text-[21px] font-bold tracking-tight text-white tabular-nums">
-              {formatDialWeight(exercise, weight)}
-            </div>
-            <div className="text-[11px] font-medium text-[#8E8E93] tabular-nums">
-              {exercise.equipment === 'bowflex-552' && !exercise.singleDumbbell
-                ? `Dial both to ${weight} · ${totalLoad} lbs total`
-                : exercise.equipment === 'bowflex-2080'
-                  ? '2080 Barbell Dial'
-                  : exercise.equipment === 'bowflex-840'
-                    ? '840 Kettlebell Dial'
-                    : 'Single 552 Dumbbell'}
-            </div>
+            <button
+              type="button"
+              onClick={() => setDialOpen((o) => !o)}
+              aria-expanded={dialOpen}
+              className="flex-1 rounded-[12px] py-0.5 text-center transition active:bg-white/[0.06]"
+            >
+              <div className="font-rounded inline-flex items-center justify-center gap-1 text-[21px] font-bold tracking-tight text-white tabular-nums">
+                <span>{formatDialWeight(exercise, weight)}</span>
+                <ChevronDown
+                  className={`h-4 w-4 text-[#8E8E93] transition-transform ${
+                    dialOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </div>
+              <div className="text-[11px] font-medium text-[#8E8E93] tabular-nums">
+                {exercise.equipment === 'bowflex-552' && !exercise.singleDumbbell
+                  ? `Dial both to ${weight} · ${totalLoad} lbs total`
+                  : exercise.equipment === 'bowflex-2080'
+                    ? '2080 Barbell Dial · Tap to pick'
+                    : exercise.equipment === 'bowflex-840'
+                      ? '840 Kettlebell Dial · Tap to pick'
+                      : 'Single 552 Dumbbell · Tap to pick'}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              disabled={atMax}
+              onClick={() => onStepWeight(1)}
+              aria-label={`Increase ${exercise.name} dial weight`}
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-[#FF9F0A] text-black transition active:opacity-75 disabled:opacity-25"
+            >
+              <Plus className="h-5 w-5 stroke-[2.4]" />
+            </button>
           </div>
 
-          <button
-            type="button"
-            disabled={atMax}
-            onClick={() => onStepWeight(1)}
-            aria-label={`Increase ${exercise.name} dial weight`}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-[#FF9F0A] text-black transition active:opacity-75 disabled:opacity-25"
-          >
-            <Plus className="h-5 w-5 stroke-[2.4]" />
-          </button>
+          {dialOpen && (
+            <div className="mt-2.5 border-t border-white/[0.08] pt-2.5">
+              <div className="grid grid-cols-5 gap-1.5">
+                {getIncrements(bowflexEquipment).map((step) => {
+                  const isActive = step === weight
+                  return (
+                    <button
+                      key={step}
+                      type="button"
+                      onClick={() => {
+                        onSelectWeight(step)
+                        setDialOpen(false)
+                      }}
+                      className={`min-h-9 rounded-[10px] text-[12px] font-semibold tabular-nums transition ${
+                        isActive
+                          ? 'bg-[#FF9F0A] text-black'
+                          : 'bg-[#1C1C1E] text-white/90 active:bg-white/[0.15]'
+                      }`}
+                    >
+                      {step}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

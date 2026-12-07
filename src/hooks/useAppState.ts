@@ -48,6 +48,23 @@ export function useAppState() {
     [state.settings.exerciseWeights],
   )
 
+  const setExerciseWeight = useCallback((exerciseId: string, weight: number) => {
+    const def = getExercise(exerciseId)
+    const equipment = def.equipment
+    if (!isBowflexEquipment(equipment)) return
+    const snapped = snapToBowflexWeight(equipment, weight)
+    setState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        exerciseWeights: {
+          ...prev.settings.exerciseWeights,
+          [exerciseId]: snapped,
+        },
+      },
+    }))
+  }, [])
+
   const stepExerciseWeight = useCallback((exerciseId: string, direction: -1 | 1) => {
     const def = getExercise(exerciseId)
     const equipment = def.equipment
@@ -385,6 +402,7 @@ export function useAppState() {
     state,
     getDayConfig,
     getExerciseWeight,
+    setExerciseWeight,
     stepExerciseWeight,
     setDayFormat,
     swapDayExercise,

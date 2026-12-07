@@ -2,6 +2,7 @@ import { Check, Minus, Plus, Trash2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import {
   formatDialWeight,
+  getIncrements,
   isAtMaxBowflexWeight,
   isAtMinBowflexWeight,
   isBowflexEquipment,
@@ -107,6 +108,7 @@ export function QuickLogModal({
   const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey)
   const [weightA, setWeightA] = useState<number | undefined>(initialWeightA)
   const [weightB, setWeightB] = useState<number | undefined>(initialWeightB)
+  const [openDialSlot, setOpenDialSlot] = useState<'A' | 'B' | null>(null)
   const [setsA, setSetsA] = useState<number[]>(() =>
     getInitialSets(exerciseA, lastSummaryA),
   )
@@ -187,28 +189,55 @@ export function QuickLogModal({
           </button>
         </div>
 
-        {/* Bowflex Dial Adjuster */}
+        {/* Bowflex Dial Adjuster + 1-Tap Full Dial Picker */}
         {bowflexEquip && weight !== undefined && (
-          <div className="mt-2.5 flex items-center justify-between rounded-[12px] bg-[#2C2C2E] px-2 py-1.5">
-            <button
-              type="button"
-              disabled={isAtMinBowflexWeight(bowflexEquip, weight)}
-              onClick={() => setWeight(stepBowflexWeight(bowflexEquip, weight, -1))}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.1] text-white disabled:opacity-25"
-            >
-              <Minus className="h-4 w-4" />
-            </button>
-            <span className="font-rounded text-[15px] font-bold text-white tabular-nums">
-              {formatDialWeight(ex, weight)}
-            </span>
-            <button
-              type="button"
-              disabled={isAtMaxBowflexWeight(bowflexEquip, weight)}
-              onClick={() => setWeight(stepBowflexWeight(bowflexEquip, weight, 1))}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-[#FF9F0A] text-black disabled:opacity-25"
-            >
-              <Plus className="h-4 w-4" />
-            </button>
+          <div className="mt-2.5 rounded-[12px] bg-[#2C2C2E] px-2 py-1.5">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                disabled={isAtMinBowflexWeight(bowflexEquip, weight)}
+                onClick={() => setWeight(stepBowflexWeight(bowflexEquip, weight, -1))}
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.1] text-white disabled:opacity-25"
+              >
+                <Minus className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpenDialSlot((cur) => (cur === slot ? null : slot))}
+                className="font-rounded rounded-[8px] px-2 py-0.5 text-[15px] font-bold text-white tabular-nums active:bg-white/[0.08]"
+              >
+                {formatDialWeight(ex, weight)}
+              </button>
+              <button
+                type="button"
+                disabled={isAtMaxBowflexWeight(bowflexEquip, weight)}
+                onClick={() => setWeight(stepBowflexWeight(bowflexEquip, weight, 1))}
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#FF9F0A] text-black disabled:opacity-25"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+            </div>
+            {openDialSlot === slot && (
+              <div className="mt-2 grid grid-cols-5 gap-1 border-t border-white/[0.08] pt-2">
+                {getIncrements(bowflexEquip).map((stepVal) => (
+                  <button
+                    key={stepVal}
+                    type="button"
+                    onClick={() => {
+                      setWeight(stepVal)
+                      setOpenDialSlot(null)
+                    }}
+                    className={`min-h-8 rounded-[8px] text-[11px] font-semibold tabular-nums ${
+                      stepVal === weight
+                        ? 'bg-[#FF9F0A] text-black'
+                        : 'bg-[#1C1C1E] text-white/90'
+                    }`}
+                  >
+                    {stepVal}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

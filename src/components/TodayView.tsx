@@ -41,6 +41,7 @@ interface TodayViewProps {
   onJumpToToday: () => void
   onToggleMute: () => void
   getExerciseWeight: (exerciseId: string) => number | undefined
+  onSelectWeight: (exerciseId: string, weight: number) => void
   onStepWeight: (exerciseId: string, direction: -1 | 1) => void
   onSetFormat: (format: StrengthFormat) => void
   onOpenSwap: (slot: 'A' | 'B') => void
@@ -68,6 +69,7 @@ export function TodayView({
   onJumpToToday,
   onToggleMute,
   getExerciseWeight,
+  onSelectWeight,
   onStepWeight,
   onSetFormat,
   onOpenSwap,
@@ -452,6 +454,7 @@ export function TodayView({
                 lastA ? { dateKey: lastA.session.dateKey, summary: lastA.summary } : null
               }
               levelUpSuggestion={state.settings.levelUpSuggestions[exerciseA.id]}
+              onSelectWeight={(w) => onSelectWeight(exerciseA.id, w)}
               onStepWeight={(dir) => onStepWeight(exerciseA.id, dir)}
               onOpenSwap={() => onOpenSwap('A')}
               onDismissLevelUp={() => onDismissLevelUp(exerciseA.id)}
@@ -466,6 +469,7 @@ export function TodayView({
                 lastB ? { dateKey: lastB.session.dateKey, summary: lastB.summary } : null
               }
               levelUpSuggestion={state.settings.levelUpSuggestions[exerciseB.id]}
+              onSelectWeight={(w) => onSelectWeight(exerciseB.id, w)}
               onStepWeight={(dir) => onStepWeight(exerciseB.id, dir)}
               onOpenSwap={() => onOpenSwap('B')}
               onDismissLevelUp={() => onDismissLevelUp(exerciseB.id)}
@@ -609,6 +613,7 @@ export function TodayView({
               lastSummary={
                 lastA ? { dateKey: lastA.session.dateKey, summary: lastA.summary } : null
               }
+              onSelectWeight={(w) => onSelectWeight(exerciseA.id, w)}
               onStepWeight={(dir) => onStepWeight(exerciseA.id, dir)}
               onOpenSwap={() => onOpenSwap('A')}
             />
@@ -622,6 +627,7 @@ export function TodayView({
                 lastB ? { dateKey: lastB.session.dateKey, summary: lastB.summary } : null
               }
               showWednesdayAbsQuickSwap={selectedDay === 3}
+              onSelectWeight={(w) => onSelectWeight(exerciseB.id, w)}
               onStepWeight={(dir) => onStepWeight(exerciseB.id, dir)}
               onOpenSwap={() => onOpenSwap('B')}
               onQuickSwapExercise={(id) => onQuickSwapExercise('B', id)}

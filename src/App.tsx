@@ -57,6 +57,7 @@ export default function App() {
     state,
     getDayConfig,
     getExerciseWeight,
+    setExerciseWeight,
     stepExerciseWeight,
     setDayFormat,
     swapDayExercise,
@@ -298,6 +299,7 @@ export default function App() {
               onJumpToToday={() => setSelectedDay(todayDay)}
               onToggleMute={() => setMuted((m) => !m)}
               getExerciseWeight={getExerciseWeight}
+              onSelectWeight={setExerciseWeight}
               onStepWeight={stepExerciseWeight}
               onSetFormat={(fmt) => setDayFormat(selectedDay, fmt)}
               onOpenSwap={(slot) => setSwapSlot(slot)}
