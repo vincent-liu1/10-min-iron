@@ -45,14 +45,42 @@ export function usePWAInstall(): PWAInstallState {
   const [offlineReady, setOfflineReady] = useState<boolean>(false)
 
   useEffect(() => {
+    let cleanupSW: (() => void) | undefined
+
     // Register Workbox offline Service Worker (active on HTTPS & localhost)
     if ('serviceWorker' in navigator && window.isSecureContext) {
+      const hadController = Boolean(navigator.serviceWorker.controller)
+      let refreshing = false
+      const handleControllerChange = () => {
+        if (!hadController || refreshing) return
+        refreshing = true
+        window.location.reload()
+      }
+      navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange)
+
+      let registrationRef: ServiceWorkerRegistration | undefined
+      const handleVisibilityChange = () => {
+        if (document.visibilityState === 'visible') {
+          void registrationRef?.update()
+        }
+      }
+      document.addEventListener('visibilitychange', handleVisibilityChange)
+
       registerSW({
         immediate: true,
+        onRegisteredSW(_swUrl, registration) {
+          registrationRef = registration
+          void registration?.update()
+        },
         onOfflineReady() {
           setOfflineReady(true)
         },
       })
+
+      cleanupSW = () => {
+        navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange)
+        document.removeEventListener('visibilitychange', handleVisibilityChange)
+      }
     }
 
     const handleBeforeInstall = (e: Event) => {
@@ -73,6 +101,7 @@ export function usePWAInstall(): PWAInstallState {
     mediaQuery.addEventListener('change', handleDisplayChange)
 
     return () => {
+      cleanupSW?.()
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall)
       window.removeEventListener('appinstalled', handleAppInstalled)
       mediaQuery.removeEventListener('change', handleDisplayChange)
