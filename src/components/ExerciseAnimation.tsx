@@ -1,5 +1,11 @@
-import { useMemo } from 'react'
+import { Pause, Play } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
 import type { ExerciseDefinition } from '../types'
+
+/** Relative paths under public/ so videos work both locally and on GitHub Pages subpaths */
+const EXERCISE_VIDEO_DEMOS: Partial<Record<string, string>> = {
+  'barbell-bent-over-row': 'demos/barbell-bent-over-row.mp4',
+}
 
 interface Vec2 {
   x: number
@@ -960,6 +966,11 @@ interface ExerciseAnimationProps {
 }
 
 export function ExerciseAnimation({ exercise, compact = false }: ExerciseAnimationProps) {
+  const videoSrc = EXERCISE_VIDEO_DEMOS[exercise.id]
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const [videoFailed, setVideoFailed] = useState(false)
+  const [videoPaused, setVideoPaused] = useState(false)
+
   const { spec, frames } = useMemo(() => {
     const built = buildSpec(exercise)
     const sampled: LimbPose[] = []
@@ -968,6 +979,61 @@ export function ExerciseAnimation({ exercise, compact = false }: ExerciseAnimati
     }
     return { spec: built, frames: sampled }
   }, [exercise])
+
+  if (videoSrc && !videoFailed) {
+    const togglePlayback = () => {
+      const el = videoRef.current
+      if (!el) return
+      if (el.paused) {
+        void el.play()
+        setVideoPaused(false)
+      } else {
+        el.pause()
+        setVideoPaused(true)
+      }
+    }
+
+    return (
+      <div
+        className={`relative overflow-hidden rounded-[14px] border border-white/[0.08] bg-[#111113] ${
+          compact ? 'h-[118px]' : 'aspect-video w-full'
+        }`}
+      >
+        <video
+          ref={videoRef}
+          src={videoSrc}
+          autoPlay
+          loop
+          muted
+          playsInline
+          preload="auto"
+          onError={() => setVideoFailed(true)}
+          onClick={togglePlayback}
+          className="h-full w-full cursor-pointer object-cover object-center"
+        />
+
+        {/* Subtle bottom gradient for clean iOS chip readability */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/60 to-transparent" />
+
+        <span className="pointer-events-none absolute top-2 right-2.5 rounded-full bg-black/55 px-2.5 py-0.5 text-[10px] font-semibold text-white/90 backdrop-blur-md">
+          {spec.tempoLabel}
+        </span>
+
+        <button
+          type="button"
+          onClick={togglePlayback}
+          aria-label={videoPaused ? 'Play form video' : 'Pause form video'}
+          className="absolute bottom-2 right-2.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/55 text-white/90 backdrop-blur-md transition active:scale-95"
+        >
+          {videoPaused ? (
+            <Play className="h-3.5 w-3.5 fill-current" />
+          ) : (
+            <Pause className="h-3.5 w-3.5 fill-current" />
+          )}
+        </button>
+      </div>
+    )
+  }
 
   const accent = spec.accent ?? '#FF9F0A'
   const dur = spec.dur
