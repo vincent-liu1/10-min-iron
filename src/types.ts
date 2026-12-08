@@ -31,6 +31,10 @@ export type BikeMode = 'hiit' | 'steady'
 
 export type AbsFinisherId = 'dead-bugs' | 'hollow-body-hold' | 'forearm-plank'
 
+export type TrainerTheme = 'wine-burgundy' | 'jet-black' | 'warm-ivory'
+
+export type MobilityRoutineKind = 'warmup' | 'cooldown'
+
 export interface ExerciseDefinition {
   id: string
   name: string
@@ -182,6 +186,8 @@ export interface AppSettings {
   autoRestOnLog: boolean
   /** Preferred Thursday abs finisher */
   defaultAbsFinisher: AbsFinisherId
+  /** Studio Trainer outfit & accent theme */
+  trainerTheme: TrainerTheme
 }
 
 export interface AppDataState {

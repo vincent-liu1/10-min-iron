@@ -9,12 +9,24 @@ import {
   Sparkles,
   Trash2,
   TrendingUp,
+  Wind,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { formatDialWeight, isBowflexEquipment } from '../data/bowflex'
+import {
+  getCoachVideoId,
+  getDemoPosterUrl,
+  getDemoVideoUrl,
+} from '../data/demoVideos'
 import { getExercise } from '../data/exercises'
 import { formatDuration } from '../data/schedule'
-import type { ExerciseDefinition, SessionFeel, WorkoutSession } from '../types'
+import type {
+  ExerciseDefinition,
+  SessionFeel,
+  TrainerTheme,
+  WorkoutSession,
+} from '../types'
+import { unlockAudio, unlockVoice } from '../utils/audio'
 import type { ExerciseProgressInsight, StreakStats } from '../utils/overload'
 import { shareWorkoutCard } from '../utils/shareCard'
 
@@ -52,6 +64,8 @@ interface PostWorkoutSummaryProps {
   insights: ExerciseProgressInsight[]
   streakStats: StreakStats
   customExercises: ExerciseDefinition[]
+  trainerTheme?: TrainerTheme
+  onStartCooldown?: () => void
   onUpdateSession: (updated: WorkoutSession) => void
   onClose: () => void
 }
@@ -61,15 +75,36 @@ export function PostWorkoutSummary({
   insights,
   streakStats,
   customExercises,
+  trainerTheme = 'wine-burgundy',
+  onStartCooldown,
   onUpdateSession,
   onClose,
 }: PostWorkoutSummaryProps) {
   const isCore = session.sessionKind === 'core'
+  const isRest = session.sessionKind === 'rest'
   const { currentWeek, weeklyStreak } = streakStats
   const [shareState, setShareState] = useState<
     'idle' | 'sharing' | 'shared' | 'downloaded'
   >('idle')
+  const [failedVictoryVideoId, setFailedVictoryVideoId] = useState<string | null>(null)
   const shareTimerRef = useRef<number | null>(null)
+  const victoryVideoRef = useRef<HTMLVideoElement | null>(null)
+
+  const victoryVideoId = getCoachVideoId('victory', trainerTheme)
+  const showVictoryVideo = !isRest && failedVictoryVideoId !== victoryVideoId
+
+  useEffect(() => {
+    if (!showVictoryVideo) return
+    const el = victoryVideoRef.current
+    if (!el) return
+    el.muted = true
+    const playPromise = el.play()
+    if (playPromise) {
+      playPromise.catch(() => {
+        // Autoplay may wait for gesture in low-power mode; poster stays visible
+      })
+    }
+  }, [showVictoryVideo, victoryVideoId])
 
   useEffect(() => {
     return () => {
@@ -157,96 +192,220 @@ export function PostWorkoutSummary({
         </div>
 
         {/* Clean Apple Fitness Completion Header */}
-        <div className="border-b border-white/[0.08] px-5 pt-4 pb-5 text-center">
-          <div className="relative mx-auto flex h-[68px] w-[68px] items-center justify-center">
-            <svg
-              viewBox="0 0 68 68"
-              className="absolute inset-0 h-full w-full -rotate-90"
-              aria-hidden="true"
-            >
-              <defs>
-                <filter
-                  id="summary-ring-glow"
-                  x="-30%"
-                  y="-30%"
-                  width="160%"
-                  height="160%"
-                >
-                  <feDropShadow
-                    dx="0"
-                    dy="0"
-                    stdDeviation="2.5"
-                    floodColor={ringStroke}
-                    floodOpacity="0.45"
+        {showVictoryVideo ? (
+          <div className="border-b border-white/[0.08] px-4 pt-3 pb-3.5 md:px-5 md:pt-4 md:pb-4">
+            <div className="flex items-center justify-between gap-3 md:gap-4">
+              <div className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                <div className="relative flex h-[54px] w-[54px] shrink-0 items-center justify-center md:h-[62px] md:w-[62px]">
+                  <svg
+                    viewBox="0 0 68 68"
+                    className="absolute inset-0 h-full w-full -rotate-90"
+                    aria-hidden="true"
+                  >
+                    <defs>
+                      <filter
+                        id="summary-ring-glow"
+                        x="-30%"
+                        y="-30%"
+                        width="160%"
+                        height="160%"
+                      >
+                        <feDropShadow
+                          dx="0"
+                          dy="0"
+                          stdDeviation="2.5"
+                          floodColor={ringStroke}
+                          floodOpacity="0.45"
+                        />
+                      </filter>
+                    </defs>
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r={RING_RADIUS}
+                      fill={
+                        isCore
+                          ? 'rgba(48, 209, 88, 0.12)'
+                          : 'rgba(100, 210, 255, 0.12)'
+                      }
+                      stroke="rgba(255, 255, 255, 0.1)"
+                      strokeWidth="4.5"
+                    />
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r={RING_RADIUS}
+                      fill="none"
+                      stroke={ringStroke}
+                      strokeWidth="4.5"
+                      strokeLinecap="round"
+                      strokeDasharray={RING_CIRCUMFERENCE}
+                      strokeDashoffset={RING_CIRCUMFERENCE}
+                      filter="url(#summary-ring-glow)"
+                    >
+                      <animate
+                        attributeName="stroke-dashoffset"
+                        from={RING_CIRCUMFERENCE}
+                        to="0"
+                        dur="0.68s"
+                        fill="freeze"
+                        calcMode="spline"
+                        keySplines="0.22 1 0.36 1"
+                      />
+                    </circle>
+                  </svg>
+                  <Check
+                    className={`relative h-6 w-6 stroke-[2.8] md:h-7 md:w-7 ${
+                      isCore ? 'text-[#30D158]' : 'text-[#64D2FF]'
+                    }`}
                   />
-                </filter>
-              </defs>
-              <circle
-                cx="34"
-                cy="34"
-                r={RING_RADIUS}
-                fill={isCore ? 'rgba(48, 209, 88, 0.12)' : 'rgba(100, 210, 255, 0.12)'}
-                stroke="rgba(255, 255, 255, 0.1)"
-                strokeWidth="4.5"
-              />
-              <circle
-                cx="34"
-                cy="34"
-                r={RING_RADIUS}
-                fill="none"
-                stroke={ringStroke}
-                strokeWidth="4.5"
-                strokeLinecap="round"
-                strokeDasharray={RING_CIRCUMFERENCE}
-                strokeDashoffset={RING_CIRCUMFERENCE}
-                filter="url(#summary-ring-glow)"
-              >
-                <animate
-                  attributeName="stroke-dashoffset"
-                  from={RING_CIRCUMFERENCE}
-                  to="0"
-                  dur="0.68s"
-                  fill="freeze"
-                  calcMode="spline"
-                  keySplines="0.22 1 0.36 1"
-                />
-              </circle>
-            </svg>
-            <Check
-              className={`relative h-7 w-7 stroke-[2.8] ${
-                isCore ? 'text-[#30D158]' : 'text-[#64D2FF]'
-              }`}
-            />
-          </div>
-          <h2 className="font-display mt-3 text-[24px] font-bold tracking-tight text-white">
-            Workout Complete
-          </h2>
-          <p className="mt-0.5 text-[14px] text-[#8E8E93]">
-            {session.title}
-            {session.durationSeconds > 0
-              ? ` · ${formatDuration(session.durationSeconds)}`
-              : ''}
-          </p>
+                </div>
 
-          <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2">
-            <span
-              className={`rounded-full px-3 py-1 text-[12px] font-semibold tabular-nums ${
-                currentWeek.wonWeek
-                  ? 'bg-[#30D158]/18 text-[#30D158]'
-                  : 'bg-[#FF9F0A]/18 text-[#FF9F0A]'
-              }`}
-            >
-              {currentWeek.coreCount}/{currentWeek.coreTarget} Core Days
-              {currentWeek.wonWeek ? ' · Week Complete' : ''}
-            </span>
-            {weeklyStreak > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#1C1C1E] px-3 py-1 text-[12px] font-semibold text-[#FF9F0A] tabular-nums">
-                <Flame className="h-3.5 w-3.5 fill-[#FF9F0A]" />
-                {weeklyStreak}w Streak
+                <div className="min-w-0">
+                  <h2 className="font-display text-[20px] font-bold leading-tight tracking-tight text-white md:text-[23px]">
+                    Workout Complete
+                  </h2>
+                  <p className="mt-0.5 truncate text-[12px] text-[#8E8E93] md:text-[13px]">
+                    {session.title}
+                    {session.durationSeconds > 0
+                      ? ` · ${formatDuration(session.durationSeconds)}`
+                      : ''}
+                  </p>
+                </div>
+              </div>
+
+              <div className="relative aspect-video w-[136px] shrink-0 overflow-hidden rounded-2xl border border-[#30D158]/35 bg-[#111113] ring-1 ring-[#FF9F0A]/20 shadow-[0_0_24px_rgba(48,209,88,0.16)] sm:w-[168px] md:w-[208px]">
+                <video
+                  key={victoryVideoId}
+                  ref={victoryVideoRef}
+                  src={getDemoVideoUrl(victoryVideoId)}
+                  poster={getDemoPosterUrl(victoryVideoId)}
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  preload="auto"
+                  aria-label="Studio coach victory celebration"
+                  onError={() => setFailedVictoryVideoId(victoryVideoId)}
+                  className="pointer-events-none h-full w-full object-cover"
+                />
+                <span className="pointer-events-none absolute right-1.5 bottom-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-[#FF9F0A]/35 bg-black/55 text-[#FF9F0A] backdrop-blur-md">
+                  <Sparkles className="h-3 w-3" />
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-2.5 flex flex-wrap items-center gap-2 md:mt-3">
+              <span
+                className={`rounded-full px-3 py-1 text-[12px] font-semibold tabular-nums ${
+                  currentWeek.wonWeek
+                    ? 'bg-[#30D158]/18 text-[#30D158]'
+                    : 'bg-[#FF9F0A]/18 text-[#FF9F0A]'
+                }`}
+              >
+                {currentWeek.coreCount}/{currentWeek.coreTarget} Core Days
+                {currentWeek.wonWeek ? ' · Week Complete' : ''}
               </span>
-            )}
+              {weeklyStreak > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#1C1C1E] px-3 py-1 text-[12px] font-semibold text-[#FF9F0A] tabular-nums">
+                  <Flame className="h-3.5 w-3.5 fill-[#FF9F0A]" />
+                  {weeklyStreak}w Streak
+                </span>
+              )}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="border-b border-white/[0.08] px-5 pt-4 pb-5 text-center">
+            <div className="relative mx-auto flex h-[68px] w-[68px] items-center justify-center">
+              <svg
+                viewBox="0 0 68 68"
+                className="absolute inset-0 h-full w-full -rotate-90"
+                aria-hidden="true"
+              >
+                <defs>
+                  <filter
+                    id="summary-ring-glow"
+                    x="-30%"
+                    y="-30%"
+                    width="160%"
+                    height="160%"
+                  >
+                    <feDropShadow
+                      dx="0"
+                      dy="0"
+                      stdDeviation="2.5"
+                      floodColor={ringStroke}
+                      floodOpacity="0.45"
+                    />
+                  </filter>
+                </defs>
+                <circle
+                  cx="34"
+                  cy="34"
+                  r={RING_RADIUS}
+                  fill={isCore ? 'rgba(48, 209, 88, 0.12)' : 'rgba(100, 210, 255, 0.12)'}
+                  stroke="rgba(255, 255, 255, 0.1)"
+                  strokeWidth="4.5"
+                />
+                <circle
+                  cx="34"
+                  cy="34"
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke={ringStroke}
+                  strokeWidth="4.5"
+                  strokeLinecap="round"
+                  strokeDasharray={RING_CIRCUMFERENCE}
+                  strokeDashoffset={RING_CIRCUMFERENCE}
+                  filter="url(#summary-ring-glow)"
+                >
+                  <animate
+                    attributeName="stroke-dashoffset"
+                    from={RING_CIRCUMFERENCE}
+                    to="0"
+                    dur="0.68s"
+                    fill="freeze"
+                    calcMode="spline"
+                    keySplines="0.22 1 0.36 1"
+                  />
+                </circle>
+              </svg>
+              <Check
+                className={`relative h-7 w-7 stroke-[2.8] ${
+                  isCore ? 'text-[#30D158]' : 'text-[#64D2FF]'
+                }`}
+              />
+            </div>
+            <h2 className="font-display mt-3 text-[24px] font-bold tracking-tight text-white">
+              {isRest ? 'Rest Day Logged' : 'Workout Complete'}
+            </h2>
+            <p className="mt-0.5 text-[14px] text-[#8E8E93]">
+              {session.title}
+              {session.durationSeconds > 0
+                ? ` · ${formatDuration(session.durationSeconds)}`
+                : ''}
+            </p>
+
+            <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2">
+              <span
+                className={`rounded-full px-3 py-1 text-[12px] font-semibold tabular-nums ${
+                  currentWeek.wonWeek
+                    ? 'bg-[#30D158]/18 text-[#30D158]'
+                    : 'bg-[#FF9F0A]/18 text-[#FF9F0A]'
+                }`}
+              >
+                {currentWeek.coreCount}/{currentWeek.coreTarget} Core Days
+                {currentWeek.wonWeek ? ' · Week Complete' : ''}
+              </span>
+              {weeklyStreak > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#1C1C1E] px-3 py-1 text-[12px] font-semibold text-[#FF9F0A] tabular-nums">
+                  <Flame className="h-3.5 w-3.5 fill-[#FF9F0A]" />
+                  {weeklyStreak}w Streak
+                </span>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Scrollable Insights & Set Review */}
         <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
@@ -498,39 +657,58 @@ export function PostWorkoutSummary({
           )}
         </div>
 
-        {/* Footer Actions: Share Card + Done */}
+        {/* Footer Actions: Optional 2-Min Cool-Down + Share Card + Done */}
         <div className="border-t border-white/[0.08] px-4 py-3 safe-bottom">
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={handleShareCard}
-              disabled={shareState === 'sharing'}
-              className={`flex h-[52px] shrink-0 items-center justify-center gap-2 rounded-[16px] border px-4 text-[14px] font-semibold transition active:opacity-75 disabled:opacity-60 ${
-                shareState === 'shared' || shareState === 'downloaded'
-                  ? 'border-[#30D158]/35 bg-[#30D158]/16 text-[#30D158]'
-                  : 'border-white/[0.1] bg-[#2C2C2E] text-white'
-              }`}
-            >
-              {shareState === 'shared' || shareState === 'downloaded' ? (
-                <>
-                  <Check className="h-4 w-4 stroke-[2.5]" />
-                  <span>{shareState === 'shared' ? 'Shared!' : 'Saved PNG'}</span>
-                </>
-              ) : (
-                <>
-                  <Share2 className="h-4 w-4" />
-                  <span>{shareState === 'sharing' ? 'Creating…' : 'Share Card'}</span>
-                </>
-              )}
-            </button>
+          <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-2.5">
+            {onStartCooldown && !isRest && (
+              <button
+                type="button"
+                onClick={() => {
+                  unlockAudio()
+                  unlockVoice()
+                  onStartCooldown()
+                }}
+                className="flex h-[46px] w-full items-center justify-center gap-2 rounded-[15px] border border-[#30D158]/35 bg-[#30D158]/16 px-4 text-[14px] font-semibold text-[#30D158] transition active:bg-[#30D158]/28 md:h-[52px] md:w-auto md:flex-1"
+              >
+                <Wind className="h-4 w-4 shrink-0" />
+                <span>2-Min Cool-Down Stretch</span>
+              </button>
+            )}
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex h-[52px] flex-1 items-center justify-center rounded-[16px] bg-white text-[16px] font-semibold text-black transition active:opacity-75"
-            >
-              Done
-            </button>
+            <div className="flex items-center gap-2.5 md:contents">
+              <button
+                type="button"
+                onClick={handleShareCard}
+                disabled={shareState === 'sharing'}
+                className={`flex h-[48px] shrink-0 items-center justify-center gap-2 rounded-[16px] border px-4 text-[14px] font-semibold transition active:opacity-75 disabled:opacity-60 md:h-[52px] ${
+                  shareState === 'shared' || shareState === 'downloaded'
+                    ? 'border-[#30D158]/35 bg-[#30D158]/16 text-[#30D158]'
+                    : 'border-white/[0.1] bg-[#2C2C2E] text-white'
+                }`}
+              >
+                {shareState === 'shared' || shareState === 'downloaded' ? (
+                  <>
+                    <Check className="h-4 w-4 stroke-[2.5]" />
+                    <span>{shareState === 'shared' ? 'Shared!' : 'Saved PNG'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Share2 className="h-4 w-4" />
+                    <span>{shareState === 'sharing' ? 'Creating…' : 'Share Card'}</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={onClose}
+                className={`flex h-[48px] flex-1 items-center justify-center rounded-[16px] bg-white text-[16px] font-semibold text-black transition active:opacity-75 md:h-[52px] ${
+                  onStartCooldown && !isRest ? 'md:flex-none md:px-7' : ''
+                }`}
+              >
+                Done
+              </button>
+            </div>
           </div>
         </div>
       </div>

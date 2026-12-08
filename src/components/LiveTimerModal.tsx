@@ -18,6 +18,11 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatDialWeight, isBowflexEquipment } from '../data/bowflex'
+import {
+  getCoachVideoId,
+  getDemoPosterUrl,
+  getDemoVideoUrl,
+} from '../data/demoVideos'
 import { formatDuration } from '../data/schedule'
 import { useWakeLock } from '../hooks/useWakeLock'
 import type {
@@ -28,6 +33,7 @@ import type {
   ExerciseSessionSummary,
   SessionDurationMinutes,
   StrengthFormat,
+  TrainerTheme,
   WorkoutSession,
 } from '../types'
 import {
@@ -66,8 +72,50 @@ interface LiveTimerModalProps {
   onToggleMute: () => void
   voiceCuesEnabled: boolean
   onToggleVoiceCues: () => void
+  trainerTheme?: TrainerTheme
   onComplete: (session: WorkoutSession) => void
   onCancel: () => void
+}
+
+function CoachMomentVideo({
+  videoId,
+  ariaLabel,
+  onError,
+}: {
+  videoId: string
+  ariaLabel: string
+  onError: (id: string) => void
+}) {
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+
+  useEffect(() => {
+    const el = videoRef.current
+    if (!el) return
+    el.muted = true
+    const playPromise = el.play()
+    if (playPromise) {
+      playPromise.catch(() => {
+        // Autoplay may wait for user gesture in low-power mode; poster stays visible
+      })
+    }
+  }, [videoId])
+
+  return (
+    <video
+      key={videoId}
+      ref={videoRef}
+      src={getDemoVideoUrl(videoId)}
+      poster={getDemoPosterUrl(videoId)}
+      autoPlay
+      loop
+      muted
+      playsInline
+      preload="auto"
+      aria-label={ariaLabel}
+      onError={() => onError(videoId)}
+      className="pointer-events-none h-full w-full object-cover"
+    />
+  )
 }
 
 type Phase = 'ramp-up' | 'work' | 'finished'
@@ -121,6 +169,7 @@ export function LiveTimerModal({
   onToggleMute,
   voiceCuesEnabled,
   onToggleVoiceCues,
+  trainerTheme = 'wine-burgundy',
   onComplete,
   onCancel,
 }: LiveTimerModalProps) {
@@ -157,6 +206,11 @@ export function LiveTimerModal({
   })
   const [confirmExit, setConfirmExit] = useState(false)
   const [showMobileCoachVideo, setShowMobileCoachVideo] = useState(true)
+  const [failedCoachVideoIds, setFailedCoachVideoIds] = useState<Record<string, boolean>>({})
+
+  const markCoachVideoFailed = (id: string) => {
+    setFailedCoachVideoIds((prev) => (prev[id] ? prev : { ...prev, [id]: true }))
+  }
 
   const lastTickRef = useRef<number>(0)
   const lastCueRef = useRef<string>('')
@@ -530,6 +584,16 @@ export function LiveTimerModal({
 
   const restSecondsLeft = Math.ceil(restRemainingMs / 1000)
 
+  const restCoachVideoId = getCoachVideoId('rest-recover', trainerTheme)
+  const readyCoachVideoId = getCoachVideoId('ready', trainerTheme)
+  const showRestCoachVideo =
+    phase === 'work' &&
+    format === 'density' &&
+    restSecondsLeft > 0 &&
+    !failedCoachVideoIds[restCoachVideoId]
+  const showReadyCoachVideo =
+    phase === 'ramp-up' && !failedCoachVideoIds[readyCoachVideoId]
+
   const ringRatio =
     phase === 'work' && format === 'emom'
       ? Math.min(1, Math.max(0, emomMinuteSecLeft / 60))
@@ -773,26 +837,72 @@ export function LiveTimerModal({
 
             {/* Unfolded / Desktop Live Coach Looping Video Stage (Both Ramp-Up & Work) */}
             <div className="relative hidden w-full md:block">
-              <ExerciseAnimation exercise={activeExercise} liveCoach />
-              <div className="pointer-events-none absolute top-2 left-2.5 z-10 flex max-w-[64%] items-center gap-1.5 rounded-full border border-white/[0.12] bg-black/60 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-md">
-                <span
-                  className="h-2 w-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: ringStrokeColor }}
-                />
-                <span className="shrink-0 text-white/75">
-                  {phase === 'ramp-up'
-                    ? `Up First · ${activeSlot}`
-                    : `Active · ${activeSlot}`}
-                </span>
-                <span className="truncate text-white">{activeExercise.shortName}</span>
-              </div>
-              {phase === 'work' && (
-                <div className="pointer-events-none absolute bottom-2 left-2.5 z-10 max-w-[64%] truncate rounded-full border border-white/[0.1] bg-black/55 px-2.5 py-0.5 text-[10px] font-medium text-white/75 backdrop-blur-md">
-                  Next:{' '}
-                  <span className="font-semibold text-white">
-                    {nextExercise.shortName}
-                  </span>
+              {showRestCoachVideo ? (
+                <div className="relative aspect-video w-full overflow-hidden rounded-[16px] border border-[#30D158]/35 bg-[#111113] shadow-[0_0_24px_rgba(48,209,88,0.14)] transition-all duration-300">
+                  <CoachMomentVideo
+                    videoId={restCoachVideoId}
+                    ariaLabel="Active recovery studio coach breathing guide"
+                    onError={markCoachVideoFailed}
+                  />
+                  <div className="pointer-events-none absolute top-2 left-2.5 z-10 flex items-center gap-1.5 rounded-full border border-[#30D158]/35 bg-black/60 px-2.5 py-0.5 text-[11px] font-semibold text-[#30D158] backdrop-blur-md">
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-[#30D158]" />
+                    <span>Active Recovery · Breathe</span>
+                  </div>
+                  <div className="font-rounded pointer-events-none absolute top-2 right-2.5 z-10 inline-flex items-center gap-1 rounded-full border border-[#30D158]/40 bg-[#30D158]/20 px-2.5 py-0.5 text-[12px] font-bold text-[#30D158] tabular-nums backdrop-blur-md">
+                    <Timer className="h-3 w-3" />
+                    <span>0:{String(restSecondsLeft).padStart(2, '0')}</span>
+                  </div>
+                  <div className="pointer-events-none absolute bottom-2 left-2.5 z-10 max-w-[70%] truncate rounded-full border border-white/[0.1] bg-black/55 px-2.5 py-0.5 text-[10px] font-medium text-white/80 backdrop-blur-md">
+                    Up Next:{' '}
+                    <span className="font-semibold text-white">
+                      {activeExercise.shortName}
+                    </span>
+                  </div>
                 </div>
+              ) : showReadyCoachVideo ? (
+                <div className="relative aspect-video w-full overflow-hidden rounded-[16px] border border-[#FF9F0A]/30 bg-[#111113] transition-all duration-300">
+                  <CoachMomentVideo
+                    videoId={readyCoachVideoId}
+                    ariaLabel="Studio coach ready for ramp-up"
+                    onError={markCoachVideoFailed}
+                  />
+                  <div className="pointer-events-none absolute top-2 left-2.5 z-10 flex items-center gap-1.5 rounded-full border border-[#FF9F0A]/40 bg-[#FF9F0A]/20 px-2.5 py-0.5 text-[11px] font-semibold text-[#FF9F0A] backdrop-blur-md">
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-[#FF9F0A]" />
+                    <span>Coach Ready · Ramp-Up</span>
+                  </div>
+                  <div className="pointer-events-none absolute bottom-2 left-2.5 z-10 max-w-[70%] truncate rounded-full border border-white/[0.1] bg-black/55 px-2.5 py-0.5 text-[10px] font-medium text-white/80 backdrop-blur-md">
+                    Up First · {activeSlot}:{' '}
+                    <span className="font-semibold text-white">
+                      {activeExercise.shortName}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <ExerciseAnimation exercise={activeExercise} liveCoach />
+                  <div className="pointer-events-none absolute top-2 left-2.5 z-10 flex max-w-[64%] items-center gap-1.5 rounded-full border border-white/[0.12] bg-black/60 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-md">
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: ringStrokeColor }}
+                    />
+                    <span className="shrink-0 text-white/75">
+                      {phase === 'ramp-up'
+                        ? `Up First · ${activeSlot}`
+                        : `Active · ${activeSlot}`}
+                    </span>
+                    <span className="truncate text-white">
+                      {activeExercise.shortName}
+                    </span>
+                  </div>
+                  {phase === 'work' && (
+                    <div className="pointer-events-none absolute bottom-2 left-2.5 z-10 max-w-[64%] truncate rounded-full border border-white/[0.1] bg-black/55 px-2.5 py-0.5 text-[10px] font-medium text-white/75 backdrop-blur-md">
+                      Next:{' '}
+                      <span className="font-semibold text-white">
+                        {nextExercise.shortName}
+                      </span>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -889,23 +999,68 @@ export function LiveTimerModal({
                   )}
               </div>
 
-              {phase === 'ramp-up' && (
-                <div className="mt-2 md:hidden">
+              {phase === 'ramp-up' && showReadyCoachVideo && (
+                <div className="mt-2.5 hidden md:block">
                   <ExerciseAnimation
                     exercise={activeExercise}
                     compact
-                    mediaHeightClass="h-[124px]"
+                    mediaHeightClass="h-[132px]"
                   />
+                </div>
+              )}
+
+              {phase === 'ramp-up' && (
+                <div className="mt-2 md:hidden">
+                  {showReadyCoachVideo ? (
+                    <div className="grid grid-cols-2 items-center gap-2">
+                      <div className="relative aspect-video w-full overflow-hidden rounded-[14px] border border-[#FF9F0A]/30 bg-[#111113]">
+                        <CoachMomentVideo
+                          videoId={readyCoachVideoId}
+                          ariaLabel="Studio coach ready for ramp-up"
+                          onError={markCoachVideoFailed}
+                        />
+                        <span className="pointer-events-none absolute top-1.5 left-1.5 inline-flex max-w-[calc(100%-12px)] items-center gap-1 truncate rounded-full border border-[#FF9F0A]/40 bg-black/60 px-2 py-0.5 text-[9px] font-semibold text-[#FF9F0A] backdrop-blur-md">
+                          <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[#FF9F0A]" />
+                          <span className="truncate">Coach Ready · Ramp-Up</span>
+                        </span>
+                      </div>
+                      <ExerciseAnimation exercise={activeExercise} />
+                    </div>
+                  ) : (
+                    <ExerciseAnimation
+                      exercise={activeExercise}
+                      compact
+                      mediaHeightClass="h-[124px]"
+                    />
+                  )}
                 </div>
               )}
 
               {phase === 'work' && showMobileCoachVideo && (
                 <div className="mt-2.5 md:hidden">
-                  <ExerciseAnimation
-                    exercise={activeExercise}
-                    compact
-                    mediaHeightClass="h-[116px]"
-                  />
+                  {showRestCoachVideo ? (
+                    <div className="relative h-[116px] w-full overflow-hidden rounded-[14px] border border-[#30D158]/35 bg-[#111113] transition-all duration-300">
+                      <CoachMomentVideo
+                        videoId={restCoachVideoId}
+                        ariaLabel="Active recovery studio coach breathing guide"
+                        onError={markCoachVideoFailed}
+                      />
+                      <span className="pointer-events-none absolute top-2 left-2 inline-flex items-center gap-1 rounded-full border border-[#30D158]/35 bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-[#30D158] backdrop-blur-md">
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#30D158]" />
+                        <span>Active Recovery · Breathe</span>
+                      </span>
+                      <span className="font-rounded pointer-events-none absolute top-2 right-2 inline-flex items-center gap-1 rounded-full border border-[#30D158]/40 bg-[#30D158]/20 px-2 py-0.5 text-[11px] font-bold text-[#30D158] tabular-nums backdrop-blur-md">
+                        <Timer className="h-3 w-3" />
+                        <span>0:{String(restSecondsLeft).padStart(2, '0')}</span>
+                      </span>
+                    </div>
+                  ) : (
+                    <ExerciseAnimation
+                      exercise={activeExercise}
+                      compact
+                      mediaHeightClass="h-[116px]"
+                    />
+                  )}
                 </div>
               )}
 

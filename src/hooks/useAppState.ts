@@ -11,6 +11,7 @@ import type {
   ExerciseDefinition,
   ExerciseRepTargetOverride,
   StrengthFormat,
+  TrainerTheme,
   WorkoutSession,
 } from '../types'
 import { evaluateSessionOverload, type ExerciseProgressInsight } from '../utils/overload'
@@ -555,6 +556,16 @@ export function useAppState() {
     }))
   }, [])
 
+  const setTrainerTheme = useCallback((trainerTheme: TrainerTheme) => {
+    setState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        trainerTheme,
+      },
+    }))
+  }, [])
+
   const logRestDay = useCallback((dayOfWeek: DayOfWeek, dateKey = toDateKey(new Date())) => {
     const base = DEFAULT_SCHEDULE[dayOfWeek]
     const restSession: WorkoutSession = {
@@ -614,6 +625,7 @@ export function useAppState() {
     setRestTimerSeconds,
     setAutoRestOnLog,
     setDefaultAbsFinisher,
+    setTrainerTheme,
     logRestDay,
     importState,
     resetAllData,

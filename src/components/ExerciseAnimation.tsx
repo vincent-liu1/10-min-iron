@@ -103,11 +103,28 @@ function solveIK(
   }
 }
 
+const NEW_EXERCISE_SVG_FALLBACKS: Record<string, string> = {
+  'barbell-hip-thrust': 'glute-bridges',
+  'db-reverse-lunges': 'db-bulgarian-split-squat',
+  'db-calf-raises': 'bodyweight-squats',
+  'kb-sumo-squat': 'db-goblet-squat',
+  'incline-db-chest-flyes': 'incline-db-bench-press',
+  'db-pullover': 'barbell-skullcrushers',
+  'incline-db-bicep-curls': 'two-arm-db-bicep-curls',
+  'db-arnold-press': 'db-shoulder-press',
+  'barbell-shrugs': 'barbell-upright-row',
+  'hanging-leg-raises': 'hanging-knee-raises',
+  'kb-russian-twists': 'dead-bugs',
+  'side-plank': 'forearm-plank',
+  'mountain-climbers': 'forearm-plank',
+}
+
 function buildExerciseAnimationSpec(exercise: ExerciseDefinition): AnimationSpec {
-  const id = exercise.isCustom
+  const rawId = exercise.isCustom
     ? (exercise.animationPresetId ??
       getDefaultAnimationPresetId(exercise.category, exercise.equipment))
     : exercise.id
+  const id = NEW_EXERCISE_SVG_FALLBACKS[rawId] ?? rawId
   const isCoreAccent = exercise.equipment.startsWith('bowflex-') ? '#FF9F0A' : '#64D2FF'
 
   // 1. FLAT BENCH PRESS (DB Bench, Barbell Bench, Close-Grip Barbell Bench)

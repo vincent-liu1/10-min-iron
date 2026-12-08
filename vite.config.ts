@@ -66,13 +66,13 @@ export default defineConfig({
                 statuses: [0, 200],
               },
               expiration: {
-                maxEntries: 48,
+                maxEntries: 90,
                 maxAgeSeconds: 60 * 60 * 24 * 90,
               },
             },
           },
           {
-            urlPattern: /\/demos\/[^/]+\.jpg$/i,
+            urlPattern: /\/(demos|themes)\/[^/]+\.jpg$/i,
             handler: 'CacheFirst',
             options: {
               cacheName: 'exercise-demo-posters',
@@ -80,7 +80,7 @@ export default defineConfig({
                 statuses: [0, 200],
               },
               expiration: {
-                maxEntries: 48,
+                maxEntries: 96,
                 maxAgeSeconds: 60 * 60 * 24 * 90,
               },
             },

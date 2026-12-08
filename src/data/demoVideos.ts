@@ -1,7 +1,51 @@
-import type { ExerciseDefinition } from '../types'
+import type { ExerciseDefinition, TrainerTheme } from '../types'
 
 const VIDEO_CACHE_NAME = 'exercise-demo-videos'
 const POSTER_CACHE_NAME = 'exercise-demo-posters'
+
+export type CoachMomentKind = 'rest-recover' | 'victory' | 'ready'
+
+export interface TrainerThemeOption {
+  id: TrainerTheme
+  name: string
+  tagline: string
+  swatchHex: string
+  accentHex: string
+}
+
+export const TRAINER_THEMES: readonly TrainerThemeOption[] = [
+  {
+    id: 'wine-burgundy',
+    name: 'Wine Burgundy',
+    tagline: 'Signature Studio Look',
+    swatchHex: '#6E2334',
+    accentHex: '#FF9F0A',
+  },
+  {
+    id: 'jet-black',
+    name: 'Jet Black',
+    tagline: 'Stealth OLED Kit',
+    swatchHex: '#1C1C20',
+    accentHex: '#64D2FF',
+  },
+  {
+    id: 'warm-ivory',
+    name: 'Warm Ivory',
+    tagline: 'Editorial Ribbed Set',
+    swatchHex: '#E8E0D4',
+    accentHex: '#FFD60A',
+  },
+] as const
+
+export function getTrainerThemePreviewUrl(theme: TrainerTheme): string {
+  return `${import.meta.env.BASE_URL}themes/${theme}.jpg`
+}
+
+export function getCoachVideoId(kind: CoachMomentKind, theme: TrainerTheme): string {
+  const base = `coach-${kind}`
+  if (theme === 'wine-burgundy') return base
+  return `${base}-${theme}`
+}
 
 export const ALL_VIDEO_DEMO_IDS: readonly string[] = [
   'barbell-b-stance-rdl',
@@ -9,34 +53,64 @@ export const ALL_VIDEO_DEMO_IDS: readonly string[] = [
   'barbell-bent-over-row',
   'barbell-bicep-curls',
   'barbell-front-squat',
+  'barbell-hip-thrust',
   'barbell-overhead-press',
   'barbell-rdl',
+  'barbell-shrugs',
   'barbell-skullcrushers',
   'barbell-upright-row',
   'bodyweight-squats',
   'chest-supported-incline-db-row',
   'chin-ups',
   'close-grip-barbell-bench',
+  'coach-ready',
+  'coach-ready-jet-black',
+  'coach-ready-warm-ivory',
+  'coach-rest-recover',
+  'coach-rest-recover-jet-black',
+  'coach-rest-recover-warm-ivory',
+  'coach-victory',
+  'coach-victory-jet-black',
+  'coach-victory-warm-ivory',
+  'cooldown-chest-opener',
+  'cooldown-childs-pose',
+  'cooldown-figure-four',
+  'cooldown-hamstring-stretch',
+  'db-arnold-press',
   'db-bench-press',
   'db-bulgarian-split-squat',
+  'db-calf-raises',
   'db-goblet-squat',
   'db-lateral-raises',
+  'db-pullover',
   'db-rdl',
   'db-rear-delt-flyes',
+  'db-reverse-lunges',
   'db-shoulder-press',
   'dead-bugs',
   'dip-bar-dips',
   'forearm-plank',
   'glute-bridges',
   'hanging-knee-raises',
+  'hanging-leg-raises',
   'heels-elevated-db-squat',
   'hollow-body-hold',
   'incline-db-bench-press',
+  'incline-db-bicep-curls',
+  'incline-db-chest-flyes',
+  'kb-russian-twists',
+  'kb-sumo-squat',
   'kettlebell-swings',
+  'mobility-shoulder-sweeps',
+  'mobility-squat-to-stand',
+  'mobility-thoracic-rotations',
+  'mobility-worlds-greatest',
+  'mountain-climbers',
   'overhead-db-tricep-extension',
   'overhead-kb-tricep-extension',
   'pull-ups',
   'push-ups',
+  'side-plank',
   'stationary-bike-sprint',
   'stationary-bike-steady',
   'two-arm-db-bent-over-row',

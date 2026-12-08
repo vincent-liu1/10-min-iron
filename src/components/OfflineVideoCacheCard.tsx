@@ -8,13 +8,14 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import {
+  ALL_VIDEO_DEMO_IDS,
   clearDemoVideoCache,
   getOfflineVideoCacheStatus,
   precacheAllDemoVideos,
   type OfflineVideoCacheStatus,
 } from '../data/demoVideos'
 
-const DEFAULT_VIDEO_COUNT = 38
+const DEFAULT_VIDEO_COUNT = ALL_VIDEO_DEMO_IDS.length
 
 export function OfflineVideoCacheCard() {
   const [status, setStatus] = useState<OfflineVideoCacheStatus | null>(null)
@@ -57,6 +58,7 @@ export function OfflineVideoCacheCard() {
   }, [])
 
   const totalCount = status?.totalCount || DEFAULT_VIDEO_COUNT
+  const approxDownloadMb = Math.round(totalCount * 0.62)
   const cachedCount = status?.cachedCount ?? 0
   const supported = status?.supported ?? true
   const isChecking = status === null
@@ -186,7 +188,7 @@ export function OfflineVideoCacheCard() {
 
           <p className="mt-1 text-[12px] leading-snug text-[#8E8E93]">
             {supported
-              ? `Pre-download all ${totalCount} studio videos (~24 MB) over Wi-Fi for instant zero-buffer offline playback in your gym.`
+              ? `Pre-download all ${totalCount} studio videos (~${approxDownloadMb} MB) over Wi-Fi for instant zero-buffer offline playback in your gym.`
               : 'Offline video caching requires a browser with Cache Storage support over HTTPS.'}
           </p>
         </div>
@@ -248,7 +250,7 @@ export function OfflineVideoCacheCard() {
                   className="flex h-11 w-full items-center justify-center gap-2 rounded-[12px] bg-[#FF9F0A] px-4 text-[13px] font-semibold text-black transition active:opacity-75 disabled:opacity-40"
                 >
                   <Download className="h-4 w-4 stroke-[2.2]" />
-                  <span>Download All {totalCount} Offline (~24 MB)</span>
+                  <span>Download All {totalCount} Offline (~{approxDownloadMb} MB)</span>
                 </button>
               )}
 

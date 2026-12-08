@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { EQUIPMENT_SHORT_LABELS } from '../data/bowflex'
+import { getTrainerThemePreviewUrl, TRAINER_THEMES } from '../data/demoVideos'
 import { CATEGORY_LABELS } from '../data/exercises'
 import { DEFAULT_SCHEDULE, toDateKey, WEEK_DAY_ORDER } from '../data/schedule'
 import type { PWAInstallState } from '../hooks/usePWAInstall'
@@ -23,6 +24,7 @@ import type {
   DayKind,
   DayOfWeek,
   ExerciseDefinition,
+  TrainerTheme,
 } from '../types'
 import {
   playTransitionChime,
@@ -53,6 +55,7 @@ interface SettingsViewProps {
   onSetVoiceCuesEnabled: (enabled: boolean) => void
   onSetRestTimerSeconds: (seconds: number) => void
   onSetAutoRestOnLog: (enabled: boolean) => void
+  onSetTrainerTheme: (theme: TrainerTheme) => void
   onSaveCustomExercise: (exercise: ExerciseDefinition) => void
   onDeleteCustomExercise: (exerciseId: string) => void
   onImportState: (next: AppDataState) => void
@@ -69,6 +72,7 @@ export function SettingsView({
   onSetVoiceCuesEnabled,
   onSetRestTimerSeconds,
   onSetAutoRestOnLog,
+  onSetTrainerTheme,
   onSaveCustomExercise,
   onDeleteCustomExercise,
   onImportState,
@@ -93,6 +97,10 @@ export function SettingsView({
     coreDays.length > 0
       ? `${coreDays.map((dow) => DEFAULT_SCHEDULE[dow].shortLabel).join(', ')} · 10 min`
       : 'No Core days selected'
+
+  const activeTrainerTheme =
+    TRAINER_THEMES.find((theme) => theme.id === state.settings.trainerTheme) ??
+    TRAINER_THEMES[0]
 
   const handleDownloadCalendar = () => {
     const [rawH, rawM] = reminderTime.split(':')
@@ -186,6 +194,84 @@ export function SettingsView({
         {/* LEFT PANE */}
         <div className="space-y-4">
           <InstallAppCard pwa={pwa} />
+
+          {/* Trainer Studio Theme Picker */}
+          <section className="ios-card p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-[15px] font-semibold text-white">
+                Trainer Studio Theme
+              </h2>
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#FF9F0A]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#FF9F0A]">
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 rounded-full ring-1 ring-white/30"
+                  style={{ backgroundColor: activeTrainerTheme.swatchHex }}
+                />
+                <span>{activeTrainerTheme.name}</span>
+              </span>
+            </div>
+            <p className="mt-1 text-[12px] leading-snug text-[#8E8E93]">
+              Choose your Coach&apos;s studio kit for Ready, Active Recovery, and Victory loops.
+            </p>
+
+            <div
+              role="radiogroup"
+              aria-label="Trainer Studio Theme"
+              className="mt-3.5 grid grid-cols-3 gap-2.5"
+            >
+              {TRAINER_THEMES.map((opt) => {
+                const isSelected = state.settings.trainerTheme === opt.id
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    onClick={() => onSetTrainerTheme(opt.id)}
+                    className={`group flex flex-col overflow-hidden rounded-xl bg-[#141416] text-left transition active:scale-[0.98] ${
+                      isSelected
+                        ? 'border border-transparent ring-2 ring-[#FF9F0A] shadow-[0_8px_22px_-8px_rgba(255,159,10,0.45)]'
+                        : 'border border-white/10 hover:border-white/20'
+                    }`}
+                  >
+                    <div className="relative w-full overflow-hidden rounded-t-xl bg-[#111113]">
+                      <img
+                        src={getTrainerThemePreviewUrl(opt.id)}
+                        alt={opt.name}
+                        className="aspect-[4/5] w-full object-cover object-top transition duration-300 group-hover:scale-[1.03]"
+                      />
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
+                      {isSelected && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#FF9F0A] text-black shadow-md"
+                        >
+                          <Check className="h-3 w-3 stroke-[3]" />
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-1 flex-col gap-0.5 px-2 py-2">
+                      <div className="flex items-start gap-1.5">
+                        <span
+                          aria-hidden="true"
+                          className="mt-[3px] h-2 w-2 shrink-0 rounded-full ring-1 ring-white/25"
+                          style={{ backgroundColor: opt.swatchHex }}
+                        />
+                        <span className="text-[11px] font-semibold leading-tight text-white">
+                          {opt.name}
+                        </span>
+                      </div>
+                      <span className="line-clamp-2 text-[10px] leading-tight text-[#8E8E93]">
+                        {opt.tagline}
+                      </span>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+
           <OfflineVideoCacheCard />
 
           {/* Audio & Timers */}

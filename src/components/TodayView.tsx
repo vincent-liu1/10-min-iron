@@ -3,12 +3,14 @@ import {
   Bike,
   CheckCircle2,
   ClipboardCheck,
+  Flame,
   Moon,
   Play,
   SlidersHorizontal,
   Timer,
   Volume2,
   VolumeX,
+  Wind,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import {
@@ -18,7 +20,11 @@ import {
   hasBowflexDialConflict,
   isBowflexEquipment,
 } from '../data/bowflex'
-import { getDemoPosterUrl, getDemoVideoUrl } from '../data/demoVideos'
+import {
+  getCoachVideoId,
+  getDemoPosterUrl,
+  getDemoVideoUrl,
+} from '../data/demoVideos'
 import { getExercise, THURSDAY_ABS_FINISHERS } from '../data/exercises'
 import type {
   AbsFinisherId,
@@ -28,8 +34,10 @@ import type {
   DayOfWeek,
   DaySlotConfig,
   ExerciseRepTargetOverride,
+  MobilityRoutineKind,
   SessionDurationMinutes,
   StrengthFormat,
+  TrainerTheme,
 } from '../types'
 import { unlockAudio, unlockVoice } from '../utils/audio'
 import { computeExercisePRs, getLastExerciseSummary } from '../utils/overload'
@@ -67,6 +75,8 @@ interface TodayViewProps {
   onStartStandaloneAbsFinisher: (finisherId: AbsFinisherId) => void
   onSelectAbsFinisher: (finisherId: AbsFinisherId) => void
   onMarkRestDay: () => void
+  trainerTheme?: TrainerTheme
+  onStartMobility?: (kind: MobilityRoutineKind) => void
 }
 
 export function TodayView({
@@ -94,9 +104,14 @@ export function TodayView({
   onStartStandaloneAbsFinisher,
   onSelectAbsFinisher,
   onMarkRestDay,
+  trainerTheme = 'wine-burgundy',
+  onStartMobility,
 }: TodayViewProps) {
   const [bikeMode, setBikeMode] = useState<BikeMode>('hiit')
   const [includeAbsFinisher, setIncludeAbsFinisher] = useState(true)
+  const [failedMobilityPosterId, setFailedMobilityPosterId] = useState<string | null>(
+    null,
+  )
 
   const isCore = dayConfig.kind === 'core'
   const isBikeDay = Boolean(dayConfig.isBikeDay && !isCore)
@@ -175,6 +190,67 @@ export function TodayView({
       )}
     </div>
   )
+
+  const readyCoachVideoId = getCoachVideoId('ready', trainerTheme)
+  const showMobilityPoster = failedMobilityPosterId !== readyCoachVideoId
+
+  const studioMobilityCard = onStartMobility ? (
+    <div className="ios-card p-3">
+      <div className="flex items-center gap-3">
+        {showMobilityPoster && (
+          <div className="aspect-video w-[68px] shrink-0 overflow-hidden rounded-[10px] border border-white/[0.1] bg-[#111113]">
+            <img
+              src={getDemoPosterUrl(readyCoachVideoId)}
+              alt="Studio mobility coach preview"
+              onError={() => setFailedMobilityPosterId(readyCoachVideoId)}
+              className="h-full w-full object-cover"
+            />
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[13px] font-semibold text-white">
+              Studio Mobility
+            </span>
+            <span className="text-[11px] font-medium text-[#8E8E93] tabular-nums">
+              4 × 30s
+            </span>
+          </div>
+          <p className="mt-0.5 truncate text-[11px] text-[#8E8E93]">
+            Guided desk-to-iron prep &amp; post-lift stretch
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-2.5 grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            unlockAudio()
+            unlockVoice()
+            onStartMobility('warmup')
+          }}
+          className="flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-[#FF9F0A]/28 bg-[#FF9F0A]/14 px-3 text-[12px] font-semibold text-[#FF9F0A] transition active:bg-[#FF9F0A]/25"
+        >
+          <Flame className="h-3.5 w-3.5 shrink-0" />
+          <span>2-Min Warm-Up</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            unlockAudio()
+            unlockVoice()
+            onStartMobility('cooldown')
+          }}
+          className="flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-[#30D158]/28 bg-[#30D158]/14 px-3 text-[12px] font-semibold text-[#30D158] transition active:bg-[#30D158]/25"
+        >
+          <Wind className="h-3.5 w-3.5 shrink-0" />
+          <span>2-Min Cool-Down</span>
+        </button>
+      </div>
+    </div>
+  ) : null
 
   return (
     <div className="safe-x pb-28 md:pb-10">
@@ -324,6 +400,8 @@ export function TodayView({
                 </button>
               </div>
             </div>
+
+            {studioMobilityCard}
           </div>
 
           {/* Right Pane */}
@@ -540,6 +618,8 @@ export function TodayView({
               <Play className="h-4 w-4 fill-current" />
               <span>Start {dayDuration.durationMinutes}-Min Workout</span>
             </button>
+
+            {studioMobilityCard}
           </div>
 
           {/* Right Pane */}
@@ -712,6 +792,8 @@ export function TodayView({
               <Play className="h-4 w-4 fill-current" />
               <span>Start {dayDuration.durationMinutes}-Min Workout</span>
             </button>
+
+            {studioMobilityCard}
           </div>
 
           {/* Right Pane: Exercise Cards A & B */}

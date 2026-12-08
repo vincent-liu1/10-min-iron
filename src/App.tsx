@@ -6,6 +6,7 @@ import { Header, type NavTab } from './components/Header'
 import { HistoryView } from './components/HistoryView'
 import { InstallAppCard } from './components/InstallAppCard'
 import { LiveTimerModal } from './components/LiveTimerModal'
+import { MobilityTimerModal } from './components/MobilityTimerModal'
 import { PostWorkoutSummary } from './components/PostWorkoutSummary'
 import { QuickLogModal } from './components/QuickLogModal'
 import { SettingsView } from './components/SettingsView'
@@ -25,6 +26,7 @@ import type {
   ActiveWorkoutCheckpoint,
   BikeMode,
   DayOfWeek,
+  MobilityRoutineKind,
   SessionDurationMinutes,
   StrengthFormat,
   WorkoutSession,
@@ -80,6 +82,7 @@ export default function App() {
     setRestTimerSeconds,
     setAutoRestOnLog,
     setDefaultAbsFinisher,
+    setTrainerTheme,
     logRestDay,
     importState,
     resetAllData,
@@ -132,6 +135,7 @@ export default function App() {
   const [quickLogOpen, setQuickLogOpen] = useState<boolean>(false)
   const [activeStrength, setActiveStrength] = useState<ActiveStrengthLaunch | null>(null)
   const [activeBike, setActiveBike] = useState<ActiveBikeLaunch | null>(null)
+  const [activeMobility, setActiveMobility] = useState<MobilityRoutineKind | null>(null)
   const [completedSummary, setCompletedSummary] = useState<{
     session: WorkoutSession
     insights: ExerciseProgressInsight[]
@@ -345,6 +349,12 @@ export default function App() {
               }
               onSelectAbsFinisher={setDefaultAbsFinisher}
               onMarkRestDay={handleMarkRestDay}
+              trainerTheme={state.settings.trainerTheme}
+              onStartMobility={(kind: MobilityRoutineKind) => {
+                unlockAudio()
+                unlockVoice()
+                setActiveMobility(kind)
+              }}
             />
           </>
         )}
@@ -369,6 +379,7 @@ export default function App() {
             onSetVoiceCuesEnabled={setVoiceCuesEnabled}
             onSetRestTimerSeconds={setRestTimerSeconds}
             onSetAutoRestOnLog={setAutoRestOnLog}
+            onSetTrainerTheme={setTrainerTheme}
             onSaveCustomExercise={saveCustomExercise}
             onDeleteCustomExercise={deleteCustomExercise}
             onImportState={importState}
@@ -456,6 +467,7 @@ export default function App() {
           onToggleVoiceCues={() =>
             setVoiceCuesEnabled(!state.settings.voiceCuesEnabled)
           }
+          trainerTheme={state.settings.trainerTheme}
           onComplete={handleSessionCompleted}
           onCancel={() => {
             setSavedCheckpoint(null)
@@ -483,6 +495,20 @@ export default function App() {
         />
       )}
 
+      {/* Guided Mobility Warm-Up / Cooldown Timer */}
+      {activeMobility && (
+        <MobilityTimerModal
+          kind={activeMobility}
+          muted={muted}
+          onToggleMute={() => setMuted((m) => !m)}
+          voiceCuesEnabled={state.settings.voiceCuesEnabled}
+          onToggleVoiceCues={() =>
+            setVoiceCuesEnabled(!state.settings.voiceCuesEnabled)
+          }
+          onClose={() => setActiveMobility(null)}
+        />
+      )}
+
       {/* Post-Workout Summary + Smart Level-Up Cards */}
       {completedSummary && (
         <PostWorkoutSummary
@@ -490,6 +516,13 @@ export default function App() {
           insights={completedSummary.insights}
           streakStats={streakStats}
           customExercises={state.settings.customExercises}
+          trainerTheme={state.settings.trainerTheme}
+          onStartCooldown={() => {
+            setCompletedSummary(null)
+            unlockAudio()
+            unlockVoice()
+            setActiveMobility('cooldown')
+          }}
           onUpdateSession={handleUpdateCompletedSummarySession}
           onClose={() => setCompletedSummary(null)}
         />
