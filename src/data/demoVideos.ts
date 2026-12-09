@@ -1,50 +1,13 @@
-import type { ExerciseDefinition, TrainerTheme } from '../types'
+import type { ExerciseDefinition } from '../types'
+import { ALL_COACH_VOICE_CLIP_IDS } from './coachVoiceClips'
 
 const VIDEO_CACHE_NAME = 'exercise-demo-videos'
 const POSTER_CACHE_NAME = 'exercise-demo-posters'
 
 export type CoachMomentKind = 'rest-recover' | 'victory' | 'ready'
 
-export interface TrainerThemeOption {
-  id: TrainerTheme
-  name: string
-  tagline: string
-  swatchHex: string
-  accentHex: string
-}
-
-export const TRAINER_THEMES: readonly TrainerThemeOption[] = [
-  {
-    id: 'wine-burgundy',
-    name: 'Wine Burgundy',
-    tagline: 'Signature Studio Look',
-    swatchHex: '#6E2334',
-    accentHex: '#FF9F0A',
-  },
-  {
-    id: 'jet-black',
-    name: 'Jet Black',
-    tagline: 'Stealth OLED Kit',
-    swatchHex: '#1C1C20',
-    accentHex: '#64D2FF',
-  },
-  {
-    id: 'warm-ivory',
-    name: 'Warm Ivory',
-    tagline: 'Editorial Ribbed Set',
-    swatchHex: '#E8E0D4',
-    accentHex: '#FFD60A',
-  },
-] as const
-
-export function getTrainerThemePreviewUrl(theme: TrainerTheme): string {
-  return `${import.meta.env.BASE_URL}themes/${theme}.jpg`
-}
-
-export function getCoachVideoId(kind: CoachMomentKind, theme: TrainerTheme): string {
-  const base = `coach-${kind}`
-  if (theme === 'wine-burgundy') return base
-  return `${base}-${theme}`
+export function getCoachVideoId(kind: CoachMomentKind): string {
+  return `coach-${kind}`
 }
 
 export const ALL_VIDEO_DEMO_IDS: readonly string[] = [
@@ -64,14 +27,8 @@ export const ALL_VIDEO_DEMO_IDS: readonly string[] = [
   'chin-ups',
   'close-grip-barbell-bench',
   'coach-ready',
-  'coach-ready-jet-black',
-  'coach-ready-warm-ivory',
   'coach-rest-recover',
-  'coach-rest-recover-jet-black',
-  'coach-rest-recover-warm-ivory',
   'coach-victory',
-  'coach-victory-jet-black',
-  'coach-victory-warm-ivory',
   'cooldown-chest-opener',
   'cooldown-childs-pose',
   'cooldown-figure-four',
@@ -116,6 +73,7 @@ export const ALL_VIDEO_DEMO_IDS: readonly string[] = [
   'two-arm-db-bent-over-row',
   'two-arm-db-bicep-curls',
   'two-arm-db-hammer-curls',
+  ...ALL_COACH_VOICE_CLIP_IDS,
 ] as const
 
 export const VIDEO_DEMO_IDS: ReadonlySet<string> = new Set(ALL_VIDEO_DEMO_IDS)
@@ -270,26 +228,6 @@ export async function precacheDemoVideoSubset(
       subsetTotal,
     )
 
-    // Warm the 3 tiny Studio Theme preview portraits (~76 KB total) alongside videos
-    for (const themeOpt of TRAINER_THEMES) {
-      if (signal?.aborted || quotaExceeded) break
-      const themeUrl = getTrainerThemePreviewUrl(themeOpt.id)
-      try {
-        const existing = await posterCache.match(themeUrl)
-        if (!existing) {
-          const res = await fetch(themeUrl, { signal })
-          if (res.ok && res.status === 200) {
-            await posterCache.put(themeUrl, res)
-          }
-        }
-      } catch (err) {
-        if (isQuotaError(err)) {
-          quotaExceeded = true
-          break
-        }
-      }
-    }
-
     const queue = uniqueTargetIds.filter(
       (id) => !cachedVideoIds.has(id) || !cachedPosterIds.has(id),
     )
@@ -392,10 +330,7 @@ export async function clearDemoVideoCache(): Promise<void> {
     ])
     await Promise.all([
       ...videoKeys.map((req) => videoCache.delete(req)),
-      // Preserve /themes/*.jpg portraits while removing /demos/*.jpg posters
-      ...posterKeys
-        .filter((req) => extractDemoIdFromUrl(req.url, 'jpg') !== null)
-        .map((req) => posterCache.delete(req)),
+      ...posterKeys.map((req) => posterCache.delete(req)),
     ])
   } catch {
     // Ignore storage restriction errors

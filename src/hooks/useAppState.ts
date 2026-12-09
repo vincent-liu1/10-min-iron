@@ -11,7 +11,6 @@ import type {
   ExerciseDefinition,
   ExerciseRepTargetOverride,
   StrengthFormat,
-  TrainerTheme,
   WorkoutSession,
 } from '../types'
 import { evaluateSessionOverload, type ExerciseProgressInsight } from '../utils/overload'
@@ -682,16 +681,6 @@ export function useAppState() {
     }))
   }, [])
 
-  const setTrainerTheme = useCallback((trainerTheme: TrainerTheme) => {
-    setState((prev) => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        trainerTheme,
-      },
-    }))
-  }, [])
-
   const setReminderTime = useCallback((reminderTime: string) => {
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(reminderTime)) return
     setState((prev) => ({
@@ -762,7 +751,6 @@ export function useAppState() {
     setRestTimerSeconds,
     setAutoRestOnLog,
     setDefaultAbsFinisher,
-    setTrainerTheme,
     setReminderTime,
     logRestDay,
     importState,

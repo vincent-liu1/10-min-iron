@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { CoachVoiceClipId } from '../data/coachVoiceClips'
 import { getDemoPosterUrl, getDemoVideoUrl } from '../data/demoVideos'
 import { getExercise, THURSDAY_ABS_FINISHERS } from '../data/exercises'
 import { formatDuration } from '../data/schedule'
@@ -30,11 +31,9 @@ import {
   playRecoverCue,
   playSprintCue,
   playTransitionChime,
-  speakCue,
-  stopVoice,
   unlockAudio,
-  unlockVoice,
 } from '../utils/audio'
+import { CoachVoiceCallout } from './CoachVoiceCallout'
 import { ExerciseAnimation } from './ExerciseAnimation'
 
 interface BikeSegment {
@@ -138,6 +137,11 @@ export function BikeTimerModal({
   const [isRunning, setIsRunning] = useState<boolean>(true)
   const [confirmExit, setConfirmExit] = useState<boolean>(false)
   const [failedBikeVideoIds, setFailedBikeVideoIds] = useState<Record<string, boolean>>({})
+  const [coachCallout, setCoachCallout] = useState<{
+    clipId: CoachVoiceClipId
+    key: number
+    context?: string
+  } | null>(null)
 
   const bikeVideoRef = useRef<HTMLVideoElement | null>(null)
   const stageRef = useRef<Stage>(standaloneAbsOnly ? 'abs-finisher' : 'bike')
@@ -153,25 +157,29 @@ export function BikeTimerModal({
   const lastSegmentRef = useRef<string>('warmup')
   const mutedRef = useRef<boolean>(muted)
   const voiceRef = useRef<boolean>(voiceCuesEnabled)
+  const coachTriggerSeqRef = useRef<number>(0)
   const finishedOnceRef = useRef<boolean>(false)
+
+  const triggerCoachClip = useCallback(
+    (clipId: CoachVoiceClipId, context?: string) => {
+      if (mutedRef.current || !voiceRef.current) return
+      coachTriggerSeqRef.current += 1
+      setCoachCallout({ clipId, key: coachTriggerSeqRef.current, context })
+    },
+    [],
+  )
 
   useEffect(() => {
     mutedRef.current = muted
-    if (muted) stopVoice()
   }, [muted])
 
   useEffect(() => {
     voiceRef.current = voiceCuesEnabled
-    if (!voiceCuesEnabled) stopVoice()
   }, [voiceCuesEnabled])
 
   useEffect(() => {
     selectedFinisherRef.current = selectedFinisher
   }, [selectedFinisher])
-
-  useEffect(() => {
-    return () => stopVoice()
-  }, [])
 
   const { isLocked } = useWakeLock(isRunning && stage !== 'bike-done' && stage !== 'abs-done')
 
@@ -271,6 +279,7 @@ export function BikeTimerModal({
   const openExitDialog = useCallback(() => {
     wasRunningBeforeExitRef.current = isRunning
     setIsRunning(false)
+    setCoachCallout(null)
     setConfirmExit(true)
   }, [isRunning])
 
@@ -324,17 +333,14 @@ export function BikeTimerModal({
             lastSegmentRef.current = current.segment.id
             if (current.segment.kind === 'sprint') {
               playSprintCue(mutedRef.current)
-              speakCue(
-                `Sprint ${current.segment.roundNumber ?? ''} of 6. Push!`,
-                mutedRef.current,
-                voiceRef.current,
-              )
+              const round = current.segment.roundNumber ?? 1
+              triggerCoachClip('voice-bike-sprint', `Sprint ${round} of 6 · Push!`)
             } else if (current.segment.kind === 'recover') {
               playRecoverCue(mutedRef.current)
-              speakCue('Easy spin', mutedRef.current, voiceRef.current)
+              triggerCoachClip('voice-bike-recover', '40s Easy Spin')
             } else if (current.segment.kind === 'cooldown') {
               playRecoverCue(mutedRef.current)
-              speakCue('Cool down. Great sprints.', mutedRef.current, voiceRef.current)
+              triggerCoachClip('voice-bike-cooldown', '2-Min Cool-Down')
             }
           } else if (
             prevSeg.segment.kind === 'warmup' &&
@@ -345,7 +351,7 @@ export function BikeTimerModal({
             const vKey = 'hiit-warmup-10'
             if (lastVoiceCueRef.current !== vKey) {
               lastVoiceCueRef.current = vKey
-              speakCue('10 seconds to sprint 1', mutedRef.current, voiceRef.current)
+              triggerCoachClip('voice-bike-sprint-prep', 'Sprint 1 coming up')
             }
           } else if (segRemCeil >= 1 && segRemCeil <= 3 && nextMs < totalBikeSec * 1000) {
             const cueKey = `hiit-${current.segment.id}-${segRemCeil}`
@@ -361,7 +367,7 @@ export function BikeTimerModal({
             const vKey = 'steady-half'
             if (lastVoiceCueRef.current !== vKey) {
               lastVoiceCueRef.current = vKey
-              speakCue('Halfway. 5 minutes left', mutedRef.current, voiceRef.current)
+              triggerCoachClip('voice-halfway', 'Halfway · 5:00 left')
             }
           }
           if (remCeil >= 1 && remCeil <= 3 && nextMs < totalBikeSec * 1000) {
@@ -380,7 +386,9 @@ export function BikeTimerModal({
           if (lastCueRef.current !== cueKey) {
             lastCueRef.current = cueKey
             playCompletionFanfare(mutedRef.current)
-            speakCue('Ride complete', mutedRef.current, voiceRef.current)
+            if (includeAbsFinisher) {
+              triggerCoachClip('voice-bike-complete', 'Ride Complete!')
+            }
           }
           const completedSec = Math.max(
             1,
@@ -391,6 +399,7 @@ export function BikeTimerModal({
           setIsRunning(false)
 
           if (!includeAbsFinisher) {
+            setCoachCallout(null)
             stageRef.current = 'abs-done'
             setStage('abs-done')
             saveSession(false)
@@ -413,10 +422,9 @@ export function BikeTimerModal({
             if (lastCueRef.current !== cueKey) {
               lastCueRef.current = cueKey
               playTransitionChime(mutedRef.current)
-              speakCue(
-                mark === 60 ? '1 minute left' : `${mark} seconds left`,
-                mutedRef.current,
-                voiceRef.current,
+              triggerCoachClip(
+                'voice-abs-checkin',
+                `${mark === 60 ? '1:00' : `${mark}s`} Left · Stay Braced`,
               )
             }
             break
@@ -434,7 +442,7 @@ export function BikeTimerModal({
 
         if (nextMs === 0) {
           playCompletionFanfare(mutedRef.current)
-          speakCue('Abs finisher complete', mutedRef.current, voiceRef.current)
+          setCoachCallout(null)
           stageRef.current = 'abs-done'
           setIsRunning(false)
           setStage('abs-done')
@@ -453,11 +461,12 @@ export function BikeTimerModal({
     saveSession,
     stage,
     totalBikeSec,
+    triggerCoachClip,
   ])
 
   const handleLaunchAbsFinisher = () => {
     unlockAudio()
-    unlockVoice()
+    setCoachCallout(null)
     playTransitionChime(muted)
     lastCueRef.current = ''
     absRemainingMsRef.current = absTotalSec * 1000
@@ -469,7 +478,6 @@ export function BikeTimerModal({
 
   const handleSkipWarmUp = () => {
     unlockAudio()
-    unlockVoice()
     const currentElapsedSec = elapsedMsRef.current / 1000
     if (currentElapsedSec < 120) {
       const nextSkipped = skippedWarmupSecRef.current + Math.max(0, 120 - currentElapsedSec)
@@ -481,7 +489,7 @@ export function BikeTimerModal({
     lastCueRef.current = ''
     setElapsedMs(120 * 1000)
     playSprintCue(muted)
-    speakCue('Sprint 1 of 6. Push!', muted, voiceCuesEnabled)
+    triggerCoachClip('voice-bike-sprint', 'Sprint 1 of 6 · Push!')
   }
 
   const elapsedSec = elapsedMs / 1000
@@ -590,11 +598,15 @@ export function BikeTimerModal({
             type="button"
             onClick={() => {
               unlockAudio()
-              unlockVoice()
+              if (voiceCuesEnabled) setCoachCallout(null)
               onToggleVoiceCues()
             }}
-            aria-label={voiceCuesEnabled ? 'Disable spoken voice cues' : 'Enable spoken voice cues'}
-            title={voiceCuesEnabled ? 'Voice Cues On' : 'Voice Cues Off'}
+            aria-label={
+              voiceCuesEnabled
+                ? 'Disable Live Coach video cues'
+                : 'Enable Live Coach video cues'
+            }
+            title={voiceCuesEnabled ? 'Coach Video On' : 'Coach Video Off'}
             className={`flex h-10 items-center gap-1.5 rounded-full bg-[#1C1C1E] px-3 text-[12px] font-semibold transition active:bg-[#2C2C2E] ${
               voiceCuesEnabled && !muted ? 'text-[#64D2FF]' : 'text-[#8E8E93]'
             }`}
@@ -607,10 +619,9 @@ export function BikeTimerModal({
             type="button"
             onClick={() => {
               if (!muted) {
-                stopVoice()
+                setCoachCallout(null)
               } else {
                 unlockAudio()
-                unlockVoice()
               }
               onToggleMute()
             }}
@@ -985,7 +996,6 @@ export function BikeTimerModal({
               type="button"
               onClick={() => {
                 unlockAudio()
-                unlockVoice()
                 setIsRunning((r) => !r)
               }}
               className={`flex h-[52px] flex-1 items-center justify-center gap-2 rounded-[16px] text-[16px] font-semibold transition active:opacity-75 ${
@@ -1011,7 +1021,6 @@ export function BikeTimerModal({
               type="button"
               onClick={() => {
                 unlockAudio()
-                unlockVoice()
                 if (!canSaveProgress) {
                   openExitDialog()
                   return
@@ -1022,6 +1031,7 @@ export function BikeTimerModal({
                   setBikeCompletedSec(completedSec)
                   setIsRunning(false)
                   if (!includeAbsFinisher) {
+                    setCoachCallout(null)
                     playCompletionFanfare(muted)
                     saveSession(false)
                   } else {
@@ -1029,6 +1039,7 @@ export function BikeTimerModal({
                     setStage('bike-done')
                   }
                 } else {
+                  setCoachCallout(null)
                   playCompletionFanfare(muted)
                   saveSession(true)
                 }
@@ -1041,6 +1052,15 @@ export function BikeTimerModal({
           </div>
         </div>
       )}
+
+      <CoachVoiceCallout
+        clipId={coachCallout?.clipId ?? null}
+        triggerKey={coachCallout?.key ?? 0}
+        contextLabel={coachCallout?.context}
+        muted={muted}
+        voiceCuesEnabled={voiceCuesEnabled}
+        onDismiss={() => setCoachCallout(null)}
+      />
 
       {confirmExit && (
         <div

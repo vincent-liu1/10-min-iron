@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { stopVoice, unlockAudio, unlockVoice } from '../utils/audio'
+import { unlockAudio } from '../utils/audio'
 import type { StreakStats } from '../utils/overload'
 
 export type NavTab = 'today' | 'history' | 'settings'
@@ -135,7 +135,6 @@ export function Header({
               onClick={() => {
                 setMenuOpen(false)
                 unlockAudio()
-                unlockVoice()
                 onQuickLaunchBike()
               }}
               aria-label="Quick launch Stationary Bike"
@@ -148,11 +147,8 @@ export function Header({
             <button
               type="button"
               onClick={() => {
-                if (!muted) {
-                  stopVoice()
-                } else {
+                if (muted) {
                   unlockAudio()
-                  unlockVoice()
                 }
                 onToggleMute()
               }}

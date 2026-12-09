@@ -57,7 +57,6 @@ export function createDefaultSettings(): AppSettings {
     restTimerSeconds: 25,
     autoRestOnLog: true,
     defaultAbsFinisher: 'dead-bugs',
-    trainerTheme: 'wine-burgundy',
     reminderTime: '12:15',
   }
 }
@@ -409,12 +408,6 @@ function mergeSettings(raw: Partial<AppSettings> | undefined): AppSettings {
       raw.defaultAbsFinisher === 'forearm-plank'
         ? raw.defaultAbsFinisher
         : defaults.defaultAbsFinisher,
-    trainerTheme:
-      raw.trainerTheme === 'wine-burgundy' ||
-      raw.trainerTheme === 'jet-black' ||
-      raw.trainerTheme === 'warm-ivory'
-        ? raw.trainerTheme
-        : defaults.trainerTheme,
     reminderTime:
       typeof raw.reminderTime === 'string' && REMINDER_TIME_RE.test(raw.reminderTime)
         ? raw.reminderTime

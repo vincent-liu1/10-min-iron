@@ -39,9 +39,8 @@ import type {
   MobilityRoutineKind,
   SessionDurationMinutes,
   StrengthFormat,
-  TrainerTheme,
 } from '../types'
-import { stopVoice, unlockAudio, unlockVoice } from '../utils/audio'
+import { unlockAudio } from '../utils/audio'
 import { computeExercisePRs, getLastExerciseSummary } from '../utils/overload'
 import { ExerciseAnimation } from './ExerciseAnimation'
 import { ExerciseCard } from './ExerciseCard'
@@ -77,7 +76,6 @@ interface TodayViewProps {
   onStartStandaloneAbsFinisher: (finisherId: AbsFinisherId) => void
   onSelectAbsFinisher: (finisherId: AbsFinisherId) => void
   onMarkRestDay: () => void
-  trainerTheme?: TrainerTheme
   onStartMobility?: (kind: MobilityRoutineKind) => void
 }
 
@@ -106,7 +104,6 @@ export function TodayView({
   onStartStandaloneAbsFinisher,
   onSelectAbsFinisher,
   onMarkRestDay,
-  trainerTheme = 'wine-burgundy',
   onStartMobility,
 }: TodayViewProps) {
   const [bikeMode, setBikeMode] = useState<BikeMode>('hiit')
@@ -251,9 +248,7 @@ export function TodayView({
             </span>
           </div>
           <p className="mt-0.5 truncate text-[11px] text-[#8E8E93]">
-            {trainerTheme !== 'wine-burgundy'
-              ? '4 × 30s guided stretches · Wine Burgundy kit'
-              : 'Guided desk-to-iron prep & post-lift stretch'}
+            Guided desk-to-iron prep &amp; post-lift stretch
           </p>
         </div>
       </div>
@@ -263,7 +258,6 @@ export function TodayView({
           type="button"
           onClick={() => {
             unlockAudio()
-            unlockVoice()
             onStartMobility('warmup')
           }}
           className="flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-[#FF9F0A]/28 bg-[#FF9F0A]/14 px-3 text-[12px] font-semibold text-[#FF9F0A] transition active:bg-[#FF9F0A]/25"
@@ -276,7 +270,6 @@ export function TodayView({
           type="button"
           onClick={() => {
             unlockAudio()
-            unlockVoice()
             onStartMobility('cooldown')
           }}
           className="flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-[#30D158]/28 bg-[#30D158]/14 px-3 text-[12px] font-semibold text-[#30D158] transition active:bg-[#30D158]/25"
@@ -417,7 +410,6 @@ export function TodayView({
                 type="button"
                 onClick={() => {
                   unlockAudio()
-                  unlockVoice()
                   onStartBike(bikeMode, includeAbsFinisher ? selectedFinisher : undefined)
                 }}
                 className="mt-4 hidden h-[52px] w-full items-center justify-center gap-2 rounded-[16px] bg-[#0A84FF] px-5 text-[16px] font-semibold text-white transition active:opacity-75 md:flex"
@@ -433,7 +425,6 @@ export function TodayView({
                   type="button"
                   onClick={() => {
                     unlockAudio()
-                    unlockVoice()
                     onStartStandaloneAbsFinisher(selectedFinisher)
                   }}
                   className="flex min-h-11 items-center justify-center gap-1.5 rounded-[12px] bg-[#2C2C2E] px-3 text-[13px] font-semibold text-white transition active:bg-[#3A3A3C]"
@@ -662,7 +653,6 @@ export function TodayView({
               type="button"
               onClick={() => {
                 unlockAudio()
-                unlockVoice()
                 onStartStrengthTimer({
                   durationMinutes: dayDuration.durationMinutes,
                   includeRampUp: dayDuration.includeRampUp,
@@ -753,11 +743,8 @@ export function TodayView({
                 <button
                   type="button"
                   onClick={() => {
-                    if (!muted) {
-                      stopVoice()
-                    } else {
+                    if (muted) {
                       unlockAudio()
-                      unlockVoice()
                     }
                     onToggleMute()
                   }}
@@ -845,7 +832,6 @@ export function TodayView({
               type="button"
               onClick={() => {
                 unlockAudio()
-                unlockVoice()
                 onStartStrengthTimer({
                   durationMinutes: dayDuration.durationMinutes,
                   includeRampUp: false,
@@ -916,7 +902,6 @@ export function TodayView({
               type="button"
               onClick={() => {
                 unlockAudio()
-                unlockVoice()
                 onStartStrengthTimer({
                   durationMinutes: dayDuration.durationMinutes,
                   includeRampUp: dayDuration.includeRampUp,
@@ -933,7 +918,6 @@ export function TodayView({
               type="button"
               onClick={() => {
                 unlockAudio()
-                unlockVoice()
                 onStartBike(bikeMode, includeAbsFinisher ? selectedFinisher : undefined)
               }}
               className="flex h-[54px] w-full items-center justify-center gap-2 rounded-[18px] bg-[#0A84FF] px-5 text-[16px] font-semibold text-white shadow-lg shadow-black/50 transition active:opacity-75"
@@ -948,7 +932,6 @@ export function TodayView({
               type="button"
               onClick={() => {
                 unlockAudio()
-                unlockVoice()
                 onStartStrengthTimer({
                   durationMinutes: dayDuration.durationMinutes,
                   includeRampUp: false,

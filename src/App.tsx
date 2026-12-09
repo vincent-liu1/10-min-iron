@@ -33,7 +33,7 @@ import type {
   StrengthFormat,
   WorkoutSession,
 } from './types'
-import { stopVoice, unlockAudio, unlockVoice } from './utils/audio'
+import { unlockAudio } from './utils/audio'
 import {
   calculateStreakStats,
   getLastExerciseSummary,
@@ -85,7 +85,6 @@ export default function App() {
     setRestTimerSeconds,
     setAutoRestOnLog,
     setDefaultAbsFinisher,
-    setTrainerTheme,
     setReminderTime,
     logRestDay,
     importState,
@@ -184,14 +183,11 @@ export default function App() {
   )
 
   const handleToggleMute = () => {
-    const nextMuted = !muted
-    if (nextMuted) stopVoice()
-    setMuted(nextMuted)
+    setMuted((prev) => !prev)
   }
 
   const handleToggleDefaultMuted = (nextMuted: boolean) => {
     setDefaultMuted(nextMuted)
-    if (nextMuted) stopVoice()
     setMuted(nextMuted)
   }
 
@@ -222,7 +218,6 @@ export default function App() {
   const handleResumeCheckpoint = () => {
     if (!savedCheckpoint) return
     unlockAudio()
-    unlockVoice()
     setSelectedDay(savedCheckpoint.dayOfWeek)
     setActiveStrength({
       dayOfWeek: savedCheckpoint.dayOfWeek,
@@ -430,10 +425,8 @@ export default function App() {
               }
               onSelectAbsFinisher={setDefaultAbsFinisher}
               onMarkRestDay={handleMarkRestDay}
-              trainerTheme={state.settings.trainerTheme}
               onStartMobility={(kind: MobilityRoutineKind) => {
                 unlockAudio()
-                unlockVoice()
                 setActiveMobility(kind)
               }}
             />
@@ -461,7 +454,6 @@ export default function App() {
             onSetVoiceCuesEnabled={setVoiceCuesEnabled}
             onSetRestTimerSeconds={setRestTimerSeconds}
             onSetAutoRestOnLog={setAutoRestOnLog}
-            onSetTrainerTheme={setTrainerTheme}
             onSetReminderTime={setReminderTime}
             onSaveCustomExercise={saveCustomExercise}
             onDeleteCustomExercise={deleteCustomExercise}
@@ -470,14 +462,12 @@ export default function App() {
               clearActiveCheckpoint()
               setSavedCheckpoint(null)
               setMuted(nextState.settings.defaultMuted)
-              if (nextState.settings.defaultMuted) stopVoice()
             }}
             onResetAllData={() => {
               resetAllData()
               clearActiveCheckpoint()
               setSavedCheckpoint(null)
               setMuted(false)
-              stopVoice()
             }}
           />
         )}
@@ -565,7 +555,6 @@ export default function App() {
             onToggleVoiceCues={() =>
               setVoiceCuesEnabled(!state.settings.voiceCuesEnabled)
             }
-            trainerTheme={state.settings.trainerTheme}
             onComplete={handleSessionCompleted}
             onSaveAndPause={() => {
               setSavedCheckpoint(loadActiveCheckpoint())
@@ -622,11 +611,11 @@ export default function App() {
           insights={completedSummary.insights}
           streakStats={streakStats}
           customExercises={state.settings.customExercises}
-          trainerTheme={state.settings.trainerTheme}
+          muted={muted}
+          voiceCuesEnabled={state.settings.voiceCuesEnabled}
           onStartCooldown={() => {
             setCompletedSummary(null)
             unlockAudio()
-            unlockVoice()
             setActiveMobility('cooldown')
           }}
           onUpdateSession={handleUpdateCompletedSummarySession}

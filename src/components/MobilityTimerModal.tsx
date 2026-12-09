@@ -14,7 +14,11 @@ import {
   Wind,
   X,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  MOBILITY_STEP_VOICE_CLIP,
+  type CoachVoiceClipId,
+} from '../data/coachVoiceClips'
 import { getDemoPosterUrl, getDemoVideoUrl } from '../data/demoVideos'
 import { MOBILITY_ROUTINES } from '../data/mobility'
 import { formatDuration } from '../data/schedule'
@@ -26,11 +30,9 @@ import {
   playCountdownBeep,
   playTapTick,
   playTransitionChime,
-  speakCue,
-  stopVoice,
   unlockAudio,
-  unlockVoice,
 } from '../utils/audio'
+import { CoachVoiceCallout } from './CoachVoiceCallout'
 
 export interface MobilityTimerModalProps {
   kind: MobilityRoutineKind
@@ -69,15 +71,39 @@ export function MobilityTimerModal({
   const [isRunning, setIsRunning] = useState<boolean>(true)
   const [isComplete, setIsComplete] = useState<boolean>(false)
   const [failedVideoIds, setFailedVideoIds] = useState<Record<string, boolean>>({})
+  const [coachCallout, setCoachCallout] = useState<{
+    clipId: CoachVoiceClipId
+    key: number
+    context?: string
+  } | null>(() => {
+    if (muted || !voiceCuesEnabled) return null
+    const firstStep = routine.steps[0]
+    const clipId = firstStep ? MOBILITY_STEP_VOICE_CLIP[firstStep.id] : undefined
+    if (!clipId) return null
+    return {
+      clipId,
+      key: 1,
+      context: `Step 1/${routine.steps.length} · ${firstStep.shortLabel}`,
+    }
+  })
 
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const stepIndexRef = useRef<number>(0)
   const stepRemainingMsRef = useRef<number>(routine.steps[0].durationSec * 1000)
   const lastTickRef = useRef<number>(0)
   const lastCountdownKeyRef = useRef<string>('')
-  const announcedKindRef = useRef<MobilityRoutineKind | null>(null)
   const mutedRef = useRef<boolean>(muted)
   const voiceRef = useRef<boolean>(voiceCuesEnabled)
+  const coachTriggerSeqRef = useRef<number>(1)
+
+  const triggerCoachClip = useCallback(
+    (clipId: CoachVoiceClipId, context?: string) => {
+      if (mutedRef.current || !voiceRef.current) return
+      coachTriggerSeqRef.current += 1
+      setCoachCallout({ clipId, key: coachTriggerSeqRef.current, context })
+    },
+    [],
+  )
 
   const currentStep = routine.steps[stepIndex] ?? routine.steps[0]
   const nextStep =
@@ -85,24 +111,11 @@ export function MobilityTimerModal({
 
   useEffect(() => {
     mutedRef.current = muted
-    if (muted) stopVoice()
   }, [muted])
 
   useEffect(() => {
     voiceRef.current = voiceCuesEnabled
-    if (!voiceCuesEnabled) stopVoice()
   }, [voiceCuesEnabled])
-
-  // Announce first step on launch (resets ref in cleanup so StrictMode remount speaks cleanly)
-  useEffect(() => {
-    if (announcedKindRef.current === kind) return
-    announcedKindRef.current = kind
-    speakCue(routine.steps[0].title, mutedRef.current, voiceRef.current)
-    return () => {
-      announcedKindRef.current = null
-      stopVoice()
-    }
-  }, [kind, routine.steps])
 
   // Escape pauses first if actively running, or closes when paused / complete
   useEffect(() => {
@@ -182,7 +195,7 @@ export function MobilityTimerModal({
         setIsRunning(false)
         setIsComplete(true)
         playCompletionFanfare(mutedRef.current)
-        speakCue('Mobility complete', mutedRef.current, voiceRef.current)
+        triggerCoachClip('voice-mobility-complete', 'Mobility Complete!')
         return
       }
 
@@ -194,7 +207,13 @@ export function MobilityTimerModal({
         setStepIndex(idx)
         setStepRemainingMs(rem)
         playTransitionChime(mutedRef.current)
-        speakCue(nextStepItem.title, mutedRef.current, voiceRef.current)
+        const stepClipId = MOBILITY_STEP_VOICE_CLIP[nextStepItem.id]
+        if (stepClipId) {
+          triggerCoachClip(
+            stepClipId,
+            `Step ${idx + 1}/${routine.steps.length} · ${nextStepItem.shortLabel}`,
+          )
+        }
         return
       }
 
@@ -212,7 +231,7 @@ export function MobilityTimerModal({
     }, 100)
 
     return () => window.clearInterval(id)
-  }, [isRunning, isComplete, routine.steps])
+  }, [isRunning, isComplete, routine.steps, triggerCoachClip])
 
   const jumpToStep = (targetIndex: number, keepRunning = true) => {
     const clamped = Math.max(0, Math.min(routine.steps.length - 1, targetIndex))
@@ -220,7 +239,6 @@ export function MobilityTimerModal({
     const durationMs = targetStep.durationSec * 1000
 
     unlockAudio()
-    unlockVoice()
     playTapTick(mutedRef.current)
 
     stepIndexRef.current = clamped
@@ -230,7 +248,13 @@ export function MobilityTimerModal({
     setStepRemainingMs(durationMs)
     setIsComplete(false)
     setIsRunning(keepRunning)
-    speakCue(targetStep.title, mutedRef.current, voiceRef.current)
+    const stepClipId = MOBILITY_STEP_VOICE_CLIP[targetStep.id]
+    if (stepClipId) {
+      triggerCoachClip(
+        stepClipId,
+        `Step ${clamped + 1}/${routine.steps.length} · ${targetStep.shortLabel}`,
+      )
+    }
   }
 
   const handlePrevStep = () => {
@@ -246,13 +270,12 @@ export function MobilityTimerModal({
       jumpToStep(stepIndexRef.current + 1, isRunning)
     } else {
       unlockAudio()
-      unlockVoice()
       stepRemainingMsRef.current = 0
       setStepRemainingMs(0)
       setIsRunning(false)
       setIsComplete(true)
       playCompletionFanfare(mutedRef.current)
-      speakCue('Mobility complete', mutedRef.current, voiceRef.current)
+      triggerCoachClip('voice-mobility-complete', 'Mobility Complete!')
     }
   }
 
@@ -318,15 +341,15 @@ export function MobilityTimerModal({
             type="button"
             onClick={() => {
               unlockAudio()
-              unlockVoice()
+              if (voiceCuesEnabled) setCoachCallout(null)
               onToggleVoiceCues()
             }}
             aria-label={
               voiceCuesEnabled
-                ? 'Disable spoken voice cues'
-                : 'Enable spoken voice cues'
+                ? 'Disable Live Coach video cues'
+                : 'Enable Live Coach video cues'
             }
-            title={voiceCuesEnabled ? 'Voice Cues On' : 'Voice Cues Off'}
+            title={voiceCuesEnabled ? 'Coach Video On' : 'Coach Video Off'}
             className={`flex h-9 items-center gap-1.5 rounded-full bg-[#1C1C1E] px-2.5 text-[12px] font-semibold transition active:bg-[#2C2C2E] sm:h-10 sm:px-3 ${
               voiceCuesEnabled && !muted ? 'text-[#64D2FF]' : 'text-[#8E8E93]'
             }`}
@@ -339,10 +362,9 @@ export function MobilityTimerModal({
             type="button"
             onClick={() => {
               if (!muted) {
-                stopVoice()
+                setCoachCallout(null)
               } else {
                 unlockAudio()
-                unlockVoice()
               }
               onToggleMute()
             }}
@@ -702,7 +724,6 @@ export function MobilityTimerModal({
                 type="button"
                 onClick={() => {
                   unlockAudio()
-                  unlockVoice()
                   setIsRunning((r) => !r)
                 }}
                 style={
@@ -762,6 +783,14 @@ export function MobilityTimerModal({
           )}
         </div>
       </div>
+      <CoachVoiceCallout
+        clipId={coachCallout?.clipId ?? null}
+        triggerKey={coachCallout?.key ?? 0}
+        contextLabel={coachCallout?.context}
+        muted={muted}
+        voiceCuesEnabled={voiceCuesEnabled}
+        onDismiss={() => setCoachCallout(null)}
+      />
     </div>
   )
 }

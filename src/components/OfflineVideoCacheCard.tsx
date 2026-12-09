@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { CORE_WEEK_VOICE_CLIP_IDS } from '../data/coachVoiceClips'
 import {
   ALL_VIDEO_DEMO_IDS,
   clearDemoVideoCache,
@@ -20,7 +21,7 @@ import {
   type OfflineVideoCacheStatus,
 } from '../data/demoVideos'
 import { DEFAULT_SCHEDULE, WEEK_DAY_ORDER } from '../data/schedule'
-import type { AppDataState, TrainerTheme } from '../types'
+import type { AppDataState } from '../types'
 
 const DEFAULT_VIDEO_COUNT = ALL_VIDEO_DEMO_IDS.length
 const COACH_MOMENTS: readonly CoachMomentKind[] = [
@@ -49,8 +50,6 @@ export function OfflineVideoCacheCard({ state }: OfflineVideoCacheCardProps) {
   const abortControllerRef = useRef<AbortController | null>(null)
   const mountedRef = useRef(true)
 
-  const activeTheme: TrainerTheme =
-    state?.settings.trainerTheme ?? 'wine-burgundy'
   const customDayExercises = state?.settings.customDayExercises
   const defaultAbsFinisher = state?.settings.defaultAbsFinisher ?? 'dead-bugs'
 
@@ -77,11 +76,14 @@ export function OfflineVideoCacheCard({ state }: OfflineVideoCacheCardProps) {
       }
     }
     for (const kind of COACH_MOMENTS) {
-      const coachId = getCoachVideoId(kind, activeTheme)
+      const coachId = getCoachVideoId(kind)
       if (VIDEO_DEMO_IDS.has(coachId)) ids.add(coachId)
     }
+    for (const voiceClipId of CORE_WEEK_VOICE_CLIP_IDS) {
+      if (VIDEO_DEMO_IDS.has(voiceClipId)) ids.add(voiceClipId)
+    }
     return Array.from(ids)
-  }, [customDayExercises, defaultAbsFinisher, activeTheme])
+  }, [customDayExercises, defaultAbsFinisher])
 
   const weekRoutineSignature = useMemo(
     () => weekRoutineVideoIds.join(','),
@@ -308,7 +310,7 @@ export function OfflineVideoCacheCard({ state }: OfflineVideoCacheCardProps) {
 
           <p className="mt-1 text-[12px] leading-snug text-[#8E8E93]">
             {supported
-              ? `Cache just this week’s active lifts + coach clips (~${approxWeekMb} MB) or pre-download all ${totalCount} studio videos (~${approxDownloadMb} MB) for zero-buffer offline playback.`
+              ? `Cache just this week’s active lifts + spoken coach cues (~${approxWeekMb} MB) or pre-download all ${totalCount} studio videos (~${approxDownloadMb} MB) for zero-buffer offline playback.`
               : 'Offline video caching requires a browser with Cache Storage support over HTTPS.'}
           </p>
         </div>

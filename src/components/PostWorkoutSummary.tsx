@@ -10,6 +10,7 @@ import {
   Sparkles,
   Trash2,
   TrendingUp,
+  Volume2,
   Wind,
   X,
 } from 'lucide-react'
@@ -23,6 +24,11 @@ import {
   stepBowflexWeight,
 } from '../data/bowflex'
 import {
+  getCoachVoicePosterUrl,
+  getCoachVoiceVideoUrl,
+  type CoachVoiceClipId,
+} from '../data/coachVoiceClips'
+import {
   getCoachVideoId,
   getDemoPosterUrl,
   getDemoVideoUrl,
@@ -32,10 +38,9 @@ import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
 import type {
   ExerciseDefinition,
   SessionFeel,
-  TrainerTheme,
   WorkoutSession,
 } from '../types'
-import { unlockAudio, unlockVoice } from '../utils/audio'
+import { unlockAudio } from '../utils/audio'
 import {
   resolveExerciseForSummary,
   type ExerciseProgressInsight,
@@ -77,7 +82,8 @@ interface PostWorkoutSummaryProps {
   insights: ExerciseProgressInsight[]
   streakStats: StreakStats
   customExercises: ExerciseDefinition[]
-  trainerTheme?: TrainerTheme
+  muted: boolean
+  voiceCuesEnabled: boolean
   onStartCooldown?: () => void
   onUpdateSession: (updated: WorkoutSession) => void
   onClose: () => void
@@ -88,7 +94,8 @@ export function PostWorkoutSummary({
   insights,
   streakStats,
   customExercises,
-  trainerTheme = 'wine-burgundy',
+  muted,
+  voiceCuesEnabled,
   onStartCooldown,
   onUpdateSession,
   onClose,
@@ -103,11 +110,25 @@ export function PostWorkoutSummary({
     'idle' | 'sharing' | 'shared' | 'downloaded'
   >('idle')
   const [failedVictoryVideoId, setFailedVictoryVideoId] = useState<string | null>(null)
+  const [playingVoicedVictory, setPlayingVoicedVictory] = useState<boolean>(
+    () => !isRest && !muted && voiceCuesEnabled,
+  )
+  const [voicedReplayKey, setVoicedReplayKey] = useState(0)
+  const [needsTapForAudio, setNeedsTapForAudio] = useState(false)
+  const [voicedVictoryFailed, setVoicedVictoryFailed] = useState(false)
   const shareTimerRef = useRef<number | null>(null)
   const victoryVideoRef = useRef<HTMLVideoElement | null>(null)
+  const voicedVictoryRef = useRef<HTMLVideoElement | null>(null)
 
-  const victoryVideoId = getCoachVideoId('victory', trainerTheme)
-  const showVictoryVideo = !isRest && failedVictoryVideoId !== victoryVideoId
+  const victoryVideoId = getCoachVideoId('victory')
+  const voicedVictoryClipId: CoachVoiceClipId =
+    session.absFinisherSeconds && !session.bikeMode
+      ? 'voice-abs-complete'
+      : 'voice-workout-complete'
+  const isVoicedVictory = !isRest && playingVoicedVictory && !voicedVictoryFailed
+  const showSilentVictory =
+    !isRest && !isVoicedVictory && failedVictoryVideoId !== victoryVideoId
+  const showVictoryStage = isVoicedVictory || showSilentVictory
 
   const commitNotes = useCallback((): WorkoutSession => {
     const normalized = notesDraft.trim() || undefined
@@ -120,6 +141,7 @@ export function PostWorkoutSummary({
   }, [notesDraft, session, onUpdateSession])
 
   const handleDone = useCallback(() => {
+    voicedVictoryRef.current?.pause()
     commitNotes()
     onClose()
   }, [commitNotes, onClose])
@@ -136,7 +158,39 @@ export function PostWorkoutSummary({
   }, [handleDone])
 
   useEffect(() => {
-    if (!showVictoryVideo) return
+    if (!isVoicedVictory) return
+    const el = voicedVictoryRef.current
+    if (!el) return
+
+    let cancelled = false
+    el.currentTime = 0
+    el.muted = false
+    el.volume = 1
+
+    const playPromise = el.play()
+    if (playPromise) {
+      playPromise
+        .then(() => {
+          if (!cancelled) setNeedsTapForAudio(false)
+        })
+        .catch(() => {
+          if (cancelled) return
+          el.muted = true
+          setNeedsTapForAudio(true)
+          void el.play().catch(() => {
+            // Autoplay may wait for gesture in low-power mode; poster stays visible
+          })
+        })
+    }
+
+    return () => {
+      cancelled = true
+      el.pause()
+    }
+  }, [isVoicedVictory, voicedReplayKey])
+
+  useEffect(() => {
+    if (!showSilentVictory) return
     const el = victoryVideoRef.current
     if (!el) return
     el.muted = true
@@ -146,7 +200,30 @@ export function PostWorkoutSummary({
         // Autoplay may wait for gesture in low-power mode; poster stays visible
       })
     }
-  }, [showVictoryVideo, victoryVideoId])
+  }, [showSilentVictory, victoryVideoId])
+
+  const handleUnmuteVoicedVictory = () => {
+    unlockAudio()
+    const el = voicedVictoryRef.current
+    if (!el) return
+    el.muted = false
+    el.volume = 1
+    setNeedsTapForAudio(false)
+    void el.play().catch(() => {})
+  }
+
+  const handleStopVoicedVictory = () => {
+    voicedVictoryRef.current?.pause()
+    setNeedsTapForAudio(false)
+    setPlayingVoicedVictory(false)
+  }
+
+  const handleReplayVoicedVictory = () => {
+    unlockAudio()
+    setNeedsTapForAudio(false)
+    setVoicedReplayKey((prev) => prev + 1)
+    setPlayingVoicedVictory(true)
+  }
 
   useEffect(() => {
     return () => {
@@ -339,28 +416,89 @@ export function PostWorkoutSummary({
         {/* Scrollable Hero Showcase, Insights & Set Review */}
         <div className="flex-1 space-y-4 overflow-y-auto px-4 pt-3 pb-4 md:px-5 md:pt-4">
           {/* Full-Width Cinematic Victory Spotlight Stage */}
-          {showVictoryVideo ? (
+          {showVictoryStage ? (
             <div className="relative aspect-video max-h-[230px] w-full overflow-hidden rounded-2xl border border-[#30D158]/35 bg-[#111113] ring-1 ring-[#FF9F0A]/20 shadow-[0_14px_38px_rgba(48,209,88,0.16)] md:max-h-[300px]">
-              <video
-                key={victoryVideoId}
-                ref={victoryVideoRef}
-                src={getDemoVideoUrl(victoryVideoId)}
-                poster={getDemoPosterUrl(victoryVideoId)}
-                autoPlay
-                loop
-                muted
-                playsInline
-                preload="auto"
-                aria-label="Studio coach victory celebration"
-                onError={() => setFailedVictoryVideoId(victoryVideoId)}
-                className="pointer-events-none h-full w-full object-cover object-top"
-              />
+              {isVoicedVictory ? (
+                <video
+                  key={`voiced-victory-${voicedReplayKey}`}
+                  ref={voicedVictoryRef}
+                  src={getCoachVoiceVideoUrl(voicedVictoryClipId)}
+                  poster={getCoachVoicePosterUrl(voicedVictoryClipId)}
+                  loop={false}
+                  playsInline
+                  preload="auto"
+                  aria-label="Studio coach victory celebration"
+                  onEnded={() => {
+                    setNeedsTapForAudio(false)
+                    setPlayingVoicedVictory(false)
+                  }}
+                  onError={() => {
+                    setVoicedVictoryFailed(true)
+                    setNeedsTapForAudio(false)
+                    setPlayingVoicedVictory(false)
+                  }}
+                  className="pointer-events-none h-full w-full object-cover object-top"
+                />
+              ) : (
+                <video
+                  key={victoryVideoId}
+                  ref={victoryVideoRef}
+                  src={getDemoVideoUrl(victoryVideoId)}
+                  poster={getDemoPosterUrl(victoryVideoId)}
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  preload="auto"
+                  aria-label="Studio coach victory celebration"
+                  onError={() => setFailedVictoryVideoId(victoryVideoId)}
+                  className="pointer-events-none h-full w-full object-cover object-top"
+                />
+              )}
 
-              {/* Bottom Gradient Scrim for Crisp Bottom-Left Overlay */}
+              {/* Bottom Gradient Scrim for Crisp Overlay Legibility */}
               <div
-                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 via-45% to-transparent"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 via-45% to-black/20"
                 aria-hidden="true"
               />
+
+              {/* Top-Left Voiced Coach Audio Control Pill */}
+              {!voicedVictoryFailed && (
+                isVoicedVictory ? (
+                  needsTapForAudio ? (
+                    <button
+                      type="button"
+                      onClick={handleUnmuteVoicedVictory}
+                      className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1.5 rounded-full border border-[#FF9F0A]/50 bg-[#FF9F0A] px-3 py-1.5 text-[11px] font-semibold text-black shadow-[0_6px_18px_rgba(255,159,10,0.35)] transition active:opacity-80"
+                    >
+                      <Volume2 className="h-3.5 w-3.5 stroke-[2.4]" />
+                      <span>Tap Sound</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleStopVoicedVictory}
+                      className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1.5 rounded-full border border-[#30D158]/35 bg-black/60 px-3 py-1.5 text-[11px] font-semibold text-white backdrop-blur-md transition active:bg-black/80"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-2 w-2 animate-pulse rounded-full bg-[#30D158]"
+                      />
+                      <Volume2 className="h-3.5 w-3.5 text-[#30D158]" />
+                      <span>Coach Speaking · Mute</span>
+                    </button>
+                  )
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleReplayVoicedVictory}
+                    className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/55 px-3 py-1.5 text-[11px] font-semibold text-white/95 backdrop-blur-md transition active:bg-black/80"
+                  >
+                    <Volume2 className="h-3.5 w-3.5 text-[#30D158]" />
+                    <span>Hear Coach</span>
+                  </button>
+                )
+              )}
 
               {/* Subtle Top-Right Dismiss Button */}
               <button
@@ -774,9 +912,9 @@ export function PostWorkoutSummary({
               <button
                 type="button"
                 onClick={() => {
+                  voicedVictoryRef.current?.pause()
                   commitNotes()
                   unlockAudio()
-                  unlockVoice()
                   onStartCooldown()
                 }}
                 className="flex h-[46px] w-full items-center justify-center gap-2 rounded-[15px] border border-[#30D158]/35 bg-[#30D158]/16 px-4 text-[14px] font-semibold text-[#30D158] transition active:bg-[#30D158]/28 md:h-[52px] md:w-auto md:flex-1"

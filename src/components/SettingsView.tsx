@@ -16,7 +16,6 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { EQUIPMENT_SHORT_LABELS } from '../data/bowflex'
-import { getTrainerThemePreviewUrl, TRAINER_THEMES } from '../data/demoVideos'
 import { CATEGORY_LABELS } from '../data/exercises'
 import { DEFAULT_SCHEDULE, toDateKey, WEEK_DAY_ORDER } from '../data/schedule'
 import type { PWAInstallState } from '../hooks/usePWAInstall'
@@ -25,14 +24,8 @@ import type {
   DayKind,
   DayOfWeek,
   ExerciseDefinition,
-  TrainerTheme,
 } from '../types'
-import {
-  playTransitionChime,
-  speakCue,
-  unlockAudio,
-  unlockVoice,
-} from '../utils/audio'
+import { playTransitionChime, unlockAudio } from '../utils/audio'
 import {
   downloadWorkoutCalendarIcs,
   getCoreScheduleDays,
@@ -42,6 +35,7 @@ import {
   exportWorkoutsCsv,
   parseImportBackupJson,
 } from '../utils/storage'
+import { CoachVoiceCallout } from './CoachVoiceCallout'
 import { CustomExerciseModal } from './CustomExerciseModal'
 import { InstallAppCard } from './InstallAppCard'
 import { OfflineVideoCacheCard } from './OfflineVideoCacheCard'
@@ -56,7 +50,6 @@ interface SettingsViewProps {
   onSetVoiceCuesEnabled: (enabled: boolean) => void
   onSetRestTimerSeconds: (seconds: number) => void
   onSetAutoRestOnLog: (enabled: boolean) => void
-  onSetTrainerTheme: (theme: TrainerTheme) => void
   onSetReminderTime?: (time: string) => void
   onSaveCustomExercise: (exercise: ExerciseDefinition) => void
   onDeleteCustomExercise: (exerciseId: string) => void
@@ -80,7 +73,6 @@ export function SettingsView({
   onSetVoiceCuesEnabled,
   onSetRestTimerSeconds,
   onSetAutoRestOnLog,
-  onSetTrainerTheme,
   onSetReminderTime,
   onSaveCustomExercise,
   onDeleteCustomExercise,
@@ -100,9 +92,8 @@ export function SettingsView({
     () => state.settings.reminderTime ?? '12:15',
   )
   const [calendarSavedNote, setCalendarSavedNote] = useState<string | null>(null)
-  const [failedThemeImages, setFailedThemeImages] = useState<
-    Partial<Record<TrainerTheme, boolean>>
-  >({})
+  const [previewKey, setPreviewKey] = useState(0)
+  const [previewOpen, setPreviewOpen] = useState(false)
 
   const reminderTime = onSetReminderTime
     ? (state.settings.reminderTime ?? localReminderTime)
@@ -135,10 +126,6 @@ export function SettingsView({
     coreDays.length > 0
       ? `${coreDays.map((dow) => DEFAULT_SCHEDULE[dow].shortLabel).join(', ')} · ${coreDurationSummary}`
       : 'No Core days selected'
-
-  const activeTrainerTheme =
-    TRAINER_THEMES.find((theme) => theme.id === state.settings.trainerTheme) ??
-    TRAINER_THEMES[0]
 
   const commitDayTitle = (dow: DayOfWeek) => {
     onSetDayTitle(dow, dayTitleDraft)
@@ -260,111 +247,6 @@ export function SettingsView({
         <div className="space-y-4">
           <InstallAppCard pwa={pwa} />
 
-          {/* Trainer Studio Theme Picker */}
-          <section className="ios-card p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-[15px] font-semibold text-white">
-                Trainer Studio Theme
-              </h2>
-              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#FF9F0A]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#FF9F0A]">
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 rounded-full ring-1 ring-white/30"
-                  style={{ backgroundColor: activeTrainerTheme.swatchHex }}
-                />
-                <span>{activeTrainerTheme.name}</span>
-              </span>
-            </div>
-            <p className="mt-1 text-[12px] leading-snug text-[#8E8E93]">
-              Applies to Ready, Active Recovery &amp; Victory coach clips. Strength lifts &amp; mobility stay in Signature Wine Burgundy.
-            </p>
-
-            <div
-              role="radiogroup"
-              aria-label="Trainer Studio Theme"
-              className="mt-3.5 grid grid-cols-3 gap-2.5"
-            >
-              {TRAINER_THEMES.map((opt) => {
-                const isSelected = state.settings.trainerTheme === opt.id
-                const imgFailed = Boolean(failedThemeImages[opt.id])
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    onClick={() => onSetTrainerTheme(opt.id)}
-                    className={`group flex flex-col overflow-hidden rounded-xl bg-[#141416] text-left transition active:scale-[0.98] ${
-                      isSelected
-                        ? 'border border-transparent ring-2 ring-[#FF9F0A] shadow-[0_8px_22px_-8px_rgba(255,159,10,0.45)]'
-                        : 'border border-white/10 hover:border-white/20'
-                    }`}
-                  >
-                    <div className="relative w-full overflow-hidden rounded-t-xl bg-[#111113]">
-                      {imgFailed ? (
-                        <div
-                          className="flex aspect-[4/5] w-full flex-col items-center justify-center gap-2 px-2 text-center"
-                          style={{
-                            background: `radial-gradient(circle at 50% 35%, ${opt.swatchHex} 0%, #141416 82%)`,
-                          }}
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="h-9 w-9 rounded-full shadow-inner ring-2 ring-white/25"
-                            style={{ backgroundColor: opt.swatchHex }}
-                          />
-                          <span
-                            className="text-[10px] font-semibold tracking-wide uppercase"
-                            style={{ color: opt.accentHex }}
-                          >
-                            Studio Kit
-                          </span>
-                        </div>
-                      ) : (
-                        <img
-                          src={getTrainerThemePreviewUrl(opt.id)}
-                          alt={opt.name}
-                          onError={() =>
-                            setFailedThemeImages((prev) => ({
-                              ...prev,
-                              [opt.id]: true,
-                            }))
-                          }
-                          className="aspect-[4/5] w-full object-cover object-top transition duration-300 group-hover:scale-[1.03]"
-                        />
-                      )}
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
-                      {isSelected && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#FF9F0A] text-black shadow-md"
-                        >
-                          <Check className="h-3 w-3 stroke-[3]" />
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex flex-1 flex-col gap-0.5 px-2 py-2">
-                      <div className="flex items-start gap-1.5">
-                        <span
-                          aria-hidden="true"
-                          className="mt-[3px] h-2 w-2 shrink-0 rounded-full ring-1 ring-white/25"
-                          style={{ backgroundColor: opt.swatchHex }}
-                        />
-                        <span className="text-[11px] font-semibold leading-tight text-white">
-                          {opt.name}
-                        </span>
-                      </div>
-                      <span className="line-clamp-2 text-[10px] leading-tight text-[#8E8E93]">
-                        {opt.tagline}
-                      </span>
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-          </section>
-
           <OfflineVideoCacheCard state={state} />
 
           {/* Audio & Timers */}
@@ -467,14 +349,14 @@ export function SettingsView({
                 </button>
               </div>
 
-              {/* Spoken Voice Cues Toggle */}
+              {/* Live Coach Video Cues Toggle */}
               <div className="flex items-center justify-between gap-3 py-3">
                 <div>
                   <div className="text-[14px] font-medium text-white">
-                    Spoken Voice Cues
+                    Live Coach Video Cues
                   </div>
                   <div className="text-[12px] text-[#8E8E93]">
-                    Announces exercise switches, sprints &amp; rest timers
+                    Real spoken studio video callouts from your trainer during timers &amp; workout completions
                   </div>
                 </div>
                 <button
@@ -482,7 +364,7 @@ export function SettingsView({
                   role="switch"
                   aria-checked={state.settings.voiceCuesEnabled}
                   onClick={() => {
-                    unlockVoice()
+                    unlockAudio()
                     onSetVoiceCuesEnabled(!state.settings.voiceCuesEnabled)
                   }}
                   className={`relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors ${
@@ -497,7 +379,7 @@ export function SettingsView({
                 </button>
               </div>
 
-              {/* Test Sound & Voice */}
+              {/* Test Chime & Live Coach Preview */}
               <div className="grid grid-cols-2 divide-x divide-white/[0.08]">
                 <button
                   type="button"
@@ -513,16 +395,30 @@ export function SettingsView({
                 <button
                   type="button"
                   onClick={() => {
-                    unlockVoice()
-                    speakCue('Minute 2. Barbell Row', false, true)
+                    unlockAudio()
+                    setPreviewKey((prev) => prev + 1)
+                    setPreviewOpen(true)
                   }}
                   className="flex min-h-12 items-center justify-center gap-1.5 py-2.5 text-[13px] font-semibold text-[#64D2FF] active:opacity-60"
                 >
                   <AudioLines className="h-4 w-4" />
-                  <span>Test Voice</span>
+                  <span>{previewOpen ? 'Replay Coach' : 'Test Coach'}</span>
                 </button>
               </div>
             </div>
+
+            {previewOpen && (
+              <div className="border-t border-white/[0.08] p-3.5">
+                <CoachVoiceCallout
+                  variant="inline"
+                  clipId="voice-ramp-intro"
+                  triggerKey={previewKey}
+                  muted={false}
+                  voiceCuesEnabled={true}
+                  onDismiss={() => setPreviewOpen(false)}
+                />
+              </div>
+            )}
           </section>
 
           {/* Local Backup, CSV Export & Reset */}

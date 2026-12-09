@@ -31,8 +31,6 @@ export type BikeMode = 'hiit' | 'steady'
 
 export type AbsFinisherId = 'dead-bugs' | 'hollow-body-hold' | 'forearm-plank'
 
-export type TrainerTheme = 'wine-burgundy' | 'jet-black' | 'warm-ivory'
-
 export type MobilityRoutineKind = 'warmup' | 'cooldown'
 
 export interface ExerciseDefinition {
@@ -187,7 +185,7 @@ export interface AppSettings {
   parentTargets: Record<string, number>
   /** Default audio mute preference */
   defaultMuted: boolean
-  /** Enable spoken Web Speech API voice cues during live timers */
+  /** Enable voiced Live Coach video callouts during timers and completions */
   voiceCuesEnabled: boolean
   /** Default density rest timer in seconds (default 25s) */
   restTimerSeconds: number
@@ -195,8 +193,6 @@ export interface AppSettings {
   autoRestOnLog: boolean
   /** Preferred Thursday abs finisher */
   defaultAbsFinisher: AbsFinisherId
-  /** Studio Trainer outfit & accent theme */
-  trainerTheme: TrainerTheme
   /** Preferred WFH Apple Calendar reminder wall-clock time (HH:MM, 24h) */
   reminderTime?: string
 }

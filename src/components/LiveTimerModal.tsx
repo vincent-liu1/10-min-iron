@@ -26,6 +26,7 @@ import {
   isBowflexEquipment,
   stepBowflexWeight,
 } from '../data/bowflex'
+import type { CoachVoiceClipId } from '../data/coachVoiceClips'
 import {
   getCoachVideoId,
   getDemoPosterUrl,
@@ -43,7 +44,6 @@ import type {
   ExerciseSessionSummary,
   SessionDurationMinutes,
   StrengthFormat,
-  TrainerTheme,
   WorkoutSession,
 } from '../types'
 import {
@@ -53,12 +53,10 @@ import {
   playRestComplete,
   playTapTick,
   playTransitionChime,
-  speakCue,
-  stopVoice,
   unlockAudio,
-  unlockVoice,
 } from '../utils/audio'
 import { clearActiveCheckpoint, saveActiveCheckpoint } from '../utils/storage'
+import { CoachVoiceCallout } from './CoachVoiceCallout'
 import { ExerciseAnimation } from './ExerciseAnimation'
 
 interface LiveTimerModalProps {
@@ -84,7 +82,6 @@ interface LiveTimerModalProps {
   onToggleMute: () => void
   voiceCuesEnabled: boolean
   onToggleVoiceCues: () => void
-  trainerTheme?: TrainerTheme
   onComplete: (session: WorkoutSession) => void
   onSaveAndPause?: () => void
   onCancel: () => void
@@ -189,7 +186,6 @@ export function LiveTimerModal({
   onToggleMute,
   voiceCuesEnabled,
   onToggleVoiceCues,
-  trainerTheme = 'wine-burgundy',
   onComplete,
   onSaveAndPause,
   onCancel,
@@ -256,6 +252,19 @@ export function LiveTimerModal({
   const [failedCoachVideoIds, setFailedCoachVideoIds] = useState<Record<string, boolean>>(
     {},
   )
+  const [coachCallout, setCoachCallout] = useState<{
+    clipId: CoachVoiceClipId
+    key: number
+    context?: string
+  } | null>(() =>
+    !initialCheckpoint && includeRampUp && !muted && voiceCuesEnabled
+      ? {
+          clipId: 'voice-ramp-intro',
+          key: 1,
+          context: 'Check dials · 2m Ramp-Up',
+        }
+      : null,
+  )
 
   const markCoachVideoFailed = (id: string) => {
     setFailedCoachVideoIds((prev) => (prev[id] ? prev : { ...prev, [id]: true }))
@@ -273,6 +282,7 @@ export function LiveTimerModal({
   const lastRestCueRef = useRef<string>('')
   const mutedRef = useRef<boolean>(muted)
   const voiceRef = useRef<boolean>(voiceCuesEnabled)
+  const coachTriggerSeqRef = useRef<number>(1)
   const manualSlotRef = useRef<'A' | 'B'>(manualSlot)
   const wasRunningBeforeExitRef = useRef<boolean>(!initialCheckpoint)
   const completedOnceRef = useRef<boolean>(false)
@@ -280,14 +290,21 @@ export function LiveTimerModal({
   const currentWeightARef = useRef<number | undefined>(currentWeightA)
   const currentWeightBRef = useRef<number | undefined>(currentWeightB)
 
+  const triggerCoachClip = useCallback(
+    (clipId: CoachVoiceClipId, context?: string) => {
+      if (mutedRef.current || !voiceRef.current) return
+      coachTriggerSeqRef.current += 1
+      setCoachCallout({ clipId, key: coachTriggerSeqRef.current, context })
+    },
+    [],
+  )
+
   useEffect(() => {
     mutedRef.current = muted
-    if (muted) stopVoice()
   }, [muted])
 
   useEffect(() => {
     voiceRef.current = voiceCuesEnabled
-    if (!voiceCuesEnabled) stopVoice()
   }, [voiceCuesEnabled])
 
   useEffect(() => {
@@ -305,10 +322,6 @@ export function LiveTimerModal({
   useEffect(() => {
     currentWeightBRef.current = currentWeightB
   }, [currentWeightB])
-
-  useEffect(() => {
-    return () => stopVoice()
-  }, [])
 
   const persistCheckpoint = useCallback(() => {
     const activePhase = phaseRef.current
@@ -440,6 +453,7 @@ export function LiveTimerModal({
   const openExitDialog = useCallback(() => {
     wasRunningBeforeExitRef.current = isRunning
     setIsRunning(false)
+    setCoachCallout(null)
     setConfirmExit(true)
   }, [isRunning])
 
@@ -505,11 +519,7 @@ export function LiveTimerModal({
           const voiceKey = 'ramp-10'
           if (lastVoiceCueRef.current !== voiceKey) {
             lastVoiceCueRef.current = voiceKey
-            speakCue(
-              `10 seconds. Starting with ${startExName}`,
-              mutedRef.current,
-              voiceRef.current,
-            )
+            triggerCoachClip('voice-ten-seconds', `Up First: ${startExName}`)
           }
         }
         if (nextSec >= 1 && nextSec <= 3 && nextMs > 0) {
@@ -525,7 +535,7 @@ export function LiveTimerModal({
           if (lastCueRef.current !== cueKey) {
             lastCueRef.current = cueKey
             playTransitionChime(mutedRef.current)
-            speakCue(`Go! ${startExName}`, mutedRef.current, voiceRef.current)
+            triggerCoachClip('voice-go-work', `Go! ${startExName}`)
           }
           phaseRef.current = 'work'
           phaseRemainingMsRef.current = workTotal * 1000
@@ -575,10 +585,9 @@ export function LiveTimerModal({
             const activeExName =
               nextMinNum % 2 === 1 ? exerciseA.shortName : exerciseB.shortName
             playTransitionChime(mutedRef.current)
-            speakCue(
-              `Minute ${nextMinNum}. ${activeExName}`,
-              mutedRef.current,
-              voiceRef.current,
+            triggerCoachClip(
+              'voice-switch-minute',
+              `Min ${nextMinNum} · ${activeExName}`,
             )
           } else if (
             prevMinIdx === currentMinIdx &&
@@ -593,11 +602,7 @@ export function LiveTimerModal({
               const upcomingMin = currentMinIdx + 2
               const upcomingName =
                 upcomingMin % 2 === 1 ? exerciseA.shortName : exerciseB.shortName
-              speakCue(
-                `10 seconds. Next up, ${upcomingName}`,
-                mutedRef.current,
-                voiceRef.current,
-              )
+              triggerCoachClip('voice-ten-seconds', `Up Next: ${upcomingName}`)
             }
           } else if (
             currentMinIdx === totalMins - 1 &&
@@ -607,7 +612,7 @@ export function LiveTimerModal({
             const voiceKey = 'emom-final-10'
             if (lastVoiceCueRef.current !== voiceKey) {
               lastVoiceCueRef.current = voiceKey
-              speakCue('Final 10 seconds', mutedRef.current, voiceRef.current)
+              triggerCoachClip('voice-final-ten', 'Final 10 seconds!')
             }
           } else if (secInMinuteRemaining >= 1 && secInMinuteRemaining <= 3) {
             const cueKey = `emom-${currentMinIdx}-${secInMinuteRemaining}`
@@ -624,13 +629,13 @@ export function LiveTimerModal({
             const voiceKey = 'density-halfway'
             if (lastVoiceCueRef.current !== voiceKey) {
               lastVoiceCueRef.current = voiceKey
-              speakCue('Halfway there', mutedRef.current, voiceRef.current)
+              triggerCoachClip('voice-halfway', 'Halfway · Keep form crisp')
             }
           } else if (prevSec > 10 && nextSec <= 10) {
             const voiceKey = 'density-final-10'
             if (lastVoiceCueRef.current !== voiceKey) {
               lastVoiceCueRef.current = voiceKey
-              speakCue('Final 10 seconds', mutedRef.current, voiceRef.current)
+              triggerCoachClip('voice-final-ten', 'Final 10 seconds!')
             }
           }
           if (nextSec >= 1 && nextSec <= 3) {
@@ -649,13 +654,13 @@ export function LiveTimerModal({
         setPhaseRemainingMs(0)
         setPhase('finished')
         setIsRunning(false)
+        setCoachCallout(null)
         setTotalElapsedSec(totalElapsedSecRef.current)
 
         const cueKey = 'work-done'
         if (lastCueRef.current !== cueKey) {
           lastCueRef.current = cueKey
           playCompletionFanfare(mutedRef.current)
-          speakCue('Workout complete. Great job.', mutedRef.current, voiceRef.current)
         }
 
         if (!completedOnceRef.current) {
@@ -691,7 +696,7 @@ export function LiveTimerModal({
             playRestComplete(mutedRef.current)
             const nextExName =
               manualSlotRef.current === 'A' ? exerciseA.shortName : exerciseB.shortName
-            speakCue(`Rest done. ${nextExName}`, mutedRef.current, voiceRef.current)
+            triggerCoachClip('voice-rest-done', `Next Set: ${nextExName}`)
           }
         }
         setRestRemainingMs(nextRest)
@@ -708,6 +713,7 @@ export function LiveTimerModal({
     onComplete,
     phase,
     totalPlannedSec,
+    triggerCoachClip,
     workTotal,
   ])
 
@@ -790,13 +796,12 @@ export function LiveTimerModal({
 
   const handleSkipRampUp = () => {
     unlockAudio()
-    unlockVoice()
     const startExName =
       format === 'density' && manualSlotRef.current === 'B'
         ? exerciseB.shortName
         : exerciseA.shortName
     playTransitionChime(muted)
-    speakCue(`Go! ${startExName}`, muted, voiceCuesEnabled)
+    triggerCoachClip('voice-go-work', `Go! ${startExName}`)
     lastCueRef.current = 'ramp-skipped'
     phaseRef.current = 'work'
     phaseRemainingMsRef.current = workTotal * 1000
@@ -806,7 +811,6 @@ export function LiveTimerModal({
 
   const handleLogSet = () => {
     unlockAudio()
-    unlockVoice()
     playTapTick(muted)
     const entryId = `set-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
     const nextEntry: LoggedEntry = {
@@ -871,7 +875,6 @@ export function LiveTimerModal({
 
   const handleStartRest = () => {
     unlockAudio()
-    unlockVoice()
     playTapTick(muted)
     lastRestCueRef.current = ''
     restRemainingMsRef.current = restTimerSeconds * 1000
@@ -901,12 +904,13 @@ export function LiveTimerModal({
     playCompletionFanfare(muted)
     phaseRef.current = 'finished'
     setIsRunning(false)
+    setCoachCallout(null)
     clearActiveCheckpoint()
     onComplete(buildSession())
   }
 
   const handleSaveAndPause = () => {
-    stopVoice()
+    setCoachCallout(null)
     setIsRunning(false)
     persistCheckpoint()
     if (onSaveAndPause) {
@@ -917,7 +921,7 @@ export function LiveTimerModal({
   }
 
   const handleDiscard = () => {
-    stopVoice()
+    setCoachCallout(null)
     clearActiveCheckpoint()
     onCancel()
   }
@@ -936,8 +940,8 @@ export function LiveTimerModal({
 
   const restSecondsLeft = Math.ceil(restRemainingMs / 1000)
 
-  const restCoachVideoId = getCoachVideoId('rest-recover', trainerTheme)
-  const readyCoachVideoId = getCoachVideoId('ready', trainerTheme)
+  const restCoachVideoId = getCoachVideoId('rest-recover')
+  const readyCoachVideoId = getCoachVideoId('ready')
   const showRestCoachVideo =
     phase === 'work' &&
     format === 'density' &&
@@ -1333,13 +1337,15 @@ export function LiveTimerModal({
             type="button"
             onClick={() => {
               unlockAudio()
-              unlockVoice()
+              if (voiceCuesEnabled) setCoachCallout(null)
               onToggleVoiceCues()
             }}
             aria-label={
-              voiceCuesEnabled ? 'Disable spoken voice cues' : 'Enable spoken voice cues'
+              voiceCuesEnabled
+                ? 'Disable Live Coach video cues'
+                : 'Enable Live Coach video cues'
             }
-            title={voiceCuesEnabled ? 'Voice Cues On' : 'Voice Cues Off'}
+            title={voiceCuesEnabled ? 'Coach Video On' : 'Coach Video Off'}
             className={`flex h-9 items-center gap-1.5 rounded-full bg-[#1C1C1E] px-2.5 text-[12px] font-semibold transition active:bg-[#2C2C2E] md:h-10 md:px-3 ${
               voiceCuesEnabled && !muted ? 'text-[#64D2FF]' : 'text-[#8E8E93]'
             }`}
@@ -1352,10 +1358,9 @@ export function LiveTimerModal({
             type="button"
             onClick={() => {
               if (!muted) {
-                stopVoice()
+                setCoachCallout(null)
               } else {
                 unlockAudio()
-                unlockVoice()
               }
               onToggleMute()
             }}
@@ -1938,7 +1943,6 @@ export function LiveTimerModal({
             type="button"
             onClick={() => {
               unlockAudio()
-              unlockVoice()
               setIsRunning((r) => !r)
             }}
             className={`flex h-[52px] flex-1 items-center justify-center gap-2 rounded-[16px] text-[16px] font-semibold transition active:opacity-75 ${
@@ -1970,6 +1974,16 @@ export function LiveTimerModal({
           </button>
         </div>
       </div>
+
+      <CoachVoiceCallout
+        clipId={coachCallout?.clipId ?? null}
+        triggerKey={coachCallout?.key ?? 0}
+        contextLabel={coachCallout?.context}
+        muted={muted}
+        voiceCuesEnabled={voiceCuesEnabled}
+        mobilePosition="bottom"
+        onDismiss={() => setCoachCallout(null)}
+      />
 
       {/* iOS Alert Dialog for Exit (Timer Paused While Open) */}
       {confirmExit && (
