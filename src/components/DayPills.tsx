@@ -45,11 +45,28 @@ export function DayPills({
             const isCoreDone = completedCoreSet.has(dow)
             const isBonusDone = completedBonusDays.has(dow)
             const isRestDone = restDays.has(dow)
+            const showOptionalBonusCheck = kind === 'optional' && isBonusDone
+            const showCoreUnfinishedBonusDot =
+              kind === 'core' && !isCoreDone && isBonusDone
+
+            const statusLabel = isCoreDone
+              ? 'Core completed'
+              : showOptionalBonusCheck
+                ? 'Bonus completed'
+                : isRestDone
+                  ? 'Rest day'
+                  : showCoreUnfinishedBonusDot
+                    ? 'Core not started, bonus ride logged'
+                    : 'Not started'
 
             return (
               <button
                 key={dow}
                 type="button"
+                aria-pressed={isSelected}
+                aria-label={`${base.label}${isToday ? ' (Today)' : ''}, ${
+                  kind === 'core' ? 'Core day' : 'Optional day'
+                }, ${statusLabel}`}
                 onClick={() => onSelectDay(dow)}
                 className={`flex min-h-[62px] flex-col items-center justify-center rounded-[14px] py-1.5 transition ${
                   isSelected
@@ -76,7 +93,7 @@ export function DayPills({
                     <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#30D158] text-black">
                       <Check className="h-4 w-4 stroke-[2.8]" />
                     </span>
-                  ) : isBonusDone ? (
+                  ) : showOptionalBonusCheck ? (
                     <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#0A84FF] text-white">
                       <Check className="h-4 w-4 stroke-[2.8]" />
                     </span>
@@ -86,7 +103,7 @@ export function DayPills({
                     </span>
                   ) : (
                     <span
-                      className={`flex h-7 w-7 items-center justify-center rounded-full border-[2px] ${
+                      className={`relative flex h-7 w-7 items-center justify-center rounded-full border-[2px] ${
                         isSelected
                           ? kind === 'core'
                             ? 'border-[#FF9F0A] bg-[#FF9F0A]/15'
@@ -103,11 +120,17 @@ export function DayPills({
                           }`}
                         />
                       )}
+                      {showCoreUnfinishedBonusDot && (
+                        <span
+                          aria-hidden="true"
+                          className={`absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 bg-[#64D2FF] ${
+                            isSelected ? 'border-[#2C2C2E]' : 'border-[#1C1C1E]'
+                          }`}
+                        />
+                      )}
                     </span>
                   )}
                 </div>
-
-                {isToday && <span className="sr-only">(Today)</span>}
               </button>
             )
           })}

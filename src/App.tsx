@@ -1,5 +1,5 @@
 import { Play, RotateCcw } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { BikeTimerModal } from './components/BikeTimerModal'
 import { DayPills } from './components/DayPills'
 import { Header, type NavTab } from './components/Header'
@@ -16,6 +16,8 @@ import {
   DEFAULT_SCHEDULE,
   formatDuration,
   getTodayDayOfWeek,
+  getTrainingWeekDateKeys,
+  getTrainingWeekStart,
   parseDateKey,
   toDateKey,
 } from './data/schedule'
@@ -31,7 +33,7 @@ import type {
   StrengthFormat,
   WorkoutSession,
 } from './types'
-import { unlockAudio, unlockVoice } from './utils/audio'
+import { stopVoice, unlockAudio, unlockVoice } from './utils/audio'
 import {
   calculateStreakStats,
   getLastExerciseSummary,
@@ -50,6 +52,7 @@ interface ActiveStrengthLaunch {
 interface ActiveBikeLaunch {
   scheduledDay: DayOfWeek
   mode: BikeMode
+  includeAbsFinisher: boolean
   standaloneAbsOnly?: boolean
   absFinisher: AbsFinisherId
 }
@@ -83,6 +86,7 @@ export default function App() {
     setAutoRestOnLog,
     setDefaultAbsFinisher,
     setTrainerTheme,
+    setReminderTime,
     logRestDay,
     importState,
     resetAllData,
@@ -112,25 +116,6 @@ export default function App() {
   const [selectedDay, setSelectedDay] = useState<DayOfWeek>(todayDay)
   const [muted, setMuted] = useState<boolean>(state.settings.defaultMuted)
 
-  // Refresh today automatically if PWA stays open past midnight
-  useEffect(() => {
-    const syncDate = () => {
-      const now = new Date()
-      const nextKey = toDateKey(now)
-      const nextDow = getTodayDayOfWeek(now)
-      setCalendarToday((prev) =>
-        prev.todayKey === nextKey
-          ? prev
-          : { todayDay: nextDow, todayKey: nextKey },
-      )
-    }
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') syncDate()
-    }
-    document.addEventListener('visibilitychange', handleVisibility)
-    return () => document.removeEventListener('visibilitychange', handleVisibility)
-  }, [])
-
   const [swapSlot, setSwapSlot] = useState<'A' | 'B' | null>(null)
   const [quickLogOpen, setQuickLogOpen] = useState<boolean>(false)
   const [activeStrength, setActiveStrength] = useState<ActiveStrengthLaunch | null>(null)
@@ -140,6 +125,51 @@ export default function App() {
     session: WorkoutSession
     insights: ExerciseProgressInsight[]
   } | null>(null)
+
+  const todayRef = useRef({ todayDay, todayKey })
+  const selectedDayRef = useRef<DayOfWeek>(selectedDay)
+  const activeStrengthRef = useRef<ActiveStrengthLaunch | null>(activeStrength)
+
+  useEffect(() => {
+    todayRef.current = { todayDay, todayKey }
+  }, [todayDay, todayKey])
+
+  useEffect(() => {
+    selectedDayRef.current = selectedDay
+  }, [selectedDay])
+
+  useEffect(() => {
+    activeStrengthRef.current = activeStrength
+  }, [activeStrength])
+
+  // Refresh today, advance selectedDay if user was viewing today across midnight, & expire stale checkpoints
+  useEffect(() => {
+    const syncDateAndCheckpoint = () => {
+      const now = new Date()
+      const nextKey = toDateKey(now)
+      const nextDow = getTodayDayOfWeek(now)
+      if (todayRef.current.todayKey !== nextKey) {
+        const prevTodayDay = todayRef.current.todayDay
+        todayRef.current = { todayDay: nextDow, todayKey: nextKey }
+        setCalendarToday({ todayDay: nextDow, todayKey: nextKey })
+        if (selectedDayRef.current === prevTodayDay) {
+          setSelectedDay(nextDow)
+        }
+      }
+      if (!activeStrengthRef.current) {
+        setSavedCheckpoint(loadActiveCheckpoint())
+      }
+    }
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') syncDateAndCheckpoint()
+    }
+    const intervalId = window.setInterval(syncDateAndCheckpoint, 60_000)
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => {
+      window.clearInterval(intervalId)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
+  }, [])
 
   const dayConfig = getDayConfig(selectedDay)
 
@@ -153,15 +183,31 @@ export default function App() {
     [state.sessions, state.settings.dayKinds, todayKey],
   )
 
+  const handleToggleMute = () => {
+    const nextMuted = !muted
+    if (nextMuted) stopVoice()
+    setMuted(nextMuted)
+  }
+
   const handleToggleDefaultMuted = (nextMuted: boolean) => {
     setDefaultMuted(nextMuted)
+    if (nextMuted) stopVoice()
     setMuted(nextMuted)
   }
 
   const handleSessionCompleted = (session: WorkoutSession) => {
     const insights = recordSession(session)
-    clearActiveCheckpoint()
-    setSavedCheckpoint(null)
+    const shouldClearCheckpoint =
+      Boolean(activeStrength) ||
+      (savedCheckpoint !== null &&
+        session.sessionKind !== 'bonus-bike' &&
+        session.scheduledDay === savedCheckpoint.dayOfWeek &&
+        session.dateKey === savedCheckpoint.dateKey)
+
+    if (shouldClearCheckpoint) {
+      clearActiveCheckpoint()
+      setSavedCheckpoint(null)
+    }
     setActiveStrength(null)
     setActiveBike(null)
     setQuickLogOpen(false)
@@ -193,7 +239,25 @@ export default function App() {
   }
 
   const handleMarkRestDay = () => {
-    const restSession = logRestDay(selectedDay, todayKey)
+    const targetDateKey = (() => {
+      if (selectedDay === todayDay) return todayKey
+      const weekStart = getTrainingWeekStart(parseDateKey(todayKey))
+      const weekDays = getTrainingWeekDateKeys(weekStart)
+      return weekDays.find((d) => d.dayOfWeek === selectedDay)?.dateKey ?? todayKey
+    })()
+
+    const existingRest = state.sessions.find(
+      (s) =>
+        s.sessionKind === 'rest' &&
+        s.dateKey === targetDateKey &&
+        s.scheduledDay === selectedDay,
+    )
+    if (existingRest) {
+      setCompletedSummary({ session: existingRest, insights: [] })
+      return
+    }
+
+    const restSession = logRestDay(selectedDay, targetDateKey)
     setCompletedSummary({ session: restSession, insights: [] })
   }
 
@@ -201,17 +265,31 @@ export default function App() {
     ? getDayConfig(activeStrength.dayOfWeek)
     : null
 
-  const activeStrengthLastA = activeStrengthConfig
-    ? getLastExerciseSummary(activeStrengthConfig.exerciseAId, state.sessions)?.summary ??
-      null
+  const activeStrengthExerciseAId =
+    activeStrength?.checkpoint?.exerciseAId ?? activeStrengthConfig?.exerciseAId
+  const activeStrengthExerciseBId =
+    activeStrength?.checkpoint?.exerciseBId ?? activeStrengthConfig?.exerciseBId
+
+  const activeStrengthLastA = activeStrengthExerciseAId
+    ? getLastExerciseSummary(activeStrengthExerciseAId, state.sessions)?.summary ?? null
     : null
-  const activeStrengthLastB = activeStrengthConfig
-    ? getLastExerciseSummary(activeStrengthConfig.exerciseBId, state.sessions)?.summary ??
-      null
+  const activeStrengthLastB = activeStrengthExerciseBId
+    ? getLastExerciseSummary(activeStrengthExerciseBId, state.sessions)?.summary ?? null
     : null
 
   const quickLogLastA = getLastExerciseSummary(dayConfig.exerciseAId, state.sessions)?.summary ?? null
   const quickLogLastB = getLastExerciseSummary(dayConfig.exerciseBId, state.sessions)?.summary ?? null
+
+  const savedCheckpointWorkTotalSec = savedCheckpoint
+    ? savedCheckpoint.includeRampUp
+      ? Math.max(3, savedCheckpoint.durationMinutes - 2) * 60
+      : savedCheckpoint.durationMinutes * 60
+    : 0
+  const savedCheckpointRemainingLabel = savedCheckpoint
+    ? savedCheckpoint.phase === 'ramp-up'
+      ? `Ramp-Up ${formatDuration(Math.ceil(savedCheckpoint.phaseRemainingMs / 1000))} + ${formatDuration(savedCheckpointWorkTotalSec)} work`
+      : `${formatDuration(Math.ceil(savedCheckpoint.phaseRemainingMs / 1000))} left`
+    : ''
 
   return (
     <div className="min-h-dvh bg-black text-white">
@@ -221,11 +299,12 @@ export default function App() {
         onSelectTab={setActiveTab}
         streakStats={streakStats}
         muted={muted}
-        onToggleMute={() => setMuted((m) => !m)}
+        onToggleMute={handleToggleMute}
         onQuickLaunchBike={() =>
           setActiveBike({
             scheduledDay: todayDay,
             mode: 'hiit',
+            includeAbsFinisher: true,
             absFinisher: state.settings.defaultAbsFinisher,
           })
         }
@@ -245,10 +324,10 @@ export default function App() {
                     </div>
                     <div className="truncate text-[14px] font-semibold text-white">
                       {DEFAULT_SCHEDULE[savedCheckpoint.dayOfWeek].label} ·{' '}
-                      {DEFAULT_SCHEDULE[savedCheckpoint.dayOfWeek].title}
+                      {getDayConfig(savedCheckpoint.dayOfWeek).title}
                     </div>
                     <div className="text-[12px] text-[#8E8E93] tabular-nums">
-                      {formatDuration(Math.ceil(savedCheckpoint.phaseRemainingMs / 1000))} left
+                      {savedCheckpointRemainingLabel}
                       {' · '}
                       {savedCheckpoint.loggedEntries.length}{' '}
                       {savedCheckpoint.loggedEntries.length === 1 ? 'set' : 'sets'} logged
@@ -311,7 +390,7 @@ export default function App() {
               state={state}
               muted={muted}
               onJumpToToday={() => setSelectedDay(todayDay)}
-              onToggleMute={() => setMuted((m) => !m)}
+              onToggleMute={handleToggleMute}
               getExerciseWeight={getExerciseWeight}
               onSelectWeight={setExerciseWeight}
               onStepWeight={stepExerciseWeight}
@@ -336,6 +415,7 @@ export default function App() {
                 setActiveBike({
                   scheduledDay: selectedDay,
                   mode,
+                  includeAbsFinisher: chainAbs !== undefined,
                   absFinisher: chainAbs ?? state.settings.defaultAbsFinisher,
                 })
               }
@@ -343,6 +423,7 @@ export default function App() {
                 setActiveBike({
                   scheduledDay: selectedDay,
                   mode: 'hiit',
+                  includeAbsFinisher: true,
                   standaloneAbsOnly: true,
                   absFinisher: finisherId,
                 })
@@ -364,6 +445,7 @@ export default function App() {
             state={state}
             todayKey={todayKey}
             streakStats={streakStats}
+            onUpdateSession={updateSession}
             onDeleteSession={deleteSession}
           />
         )}
@@ -380,12 +462,22 @@ export default function App() {
             onSetRestTimerSeconds={setRestTimerSeconds}
             onSetAutoRestOnLog={setAutoRestOnLog}
             onSetTrainerTheme={setTrainerTheme}
+            onSetReminderTime={setReminderTime}
             onSaveCustomExercise={saveCustomExercise}
             onDeleteCustomExercise={deleteCustomExercise}
-            onImportState={importState}
+            onImportState={(nextState) => {
+              importState(nextState)
+              clearActiveCheckpoint()
+              setSavedCheckpoint(null)
+              setMuted(nextState.settings.defaultMuted)
+              if (nextState.settings.defaultMuted) stopVoice()
+            }}
             onResetAllData={() => {
               resetAllData()
+              clearActiveCheckpoint()
               setSavedCheckpoint(null)
+              setMuted(false)
+              stopVoice()
             }}
           />
         )}
@@ -424,6 +516,8 @@ export default function App() {
           dayKind={dayConfig.kind}
           todayKey={todayKey}
           format={dayConfig.defaultFormat}
+          dayDuration={getDayDuration(selectedDay)}
+          durationMinutes={getDayDuration(selectedDay).durationMinutes}
           exerciseA={getResolvedExercise(dayConfig.exerciseAId)}
           exerciseB={getResolvedExercise(dayConfig.exerciseBId)}
           initialWeightA={getExerciseWeight(dayConfig.exerciseAId)}
@@ -436,45 +530,54 @@ export default function App() {
       )}
 
       {/* Full-Screen Strength / Calisthenics Live Timer */}
-      {activeStrength && activeStrengthConfig && (
-        <LiveTimerModal
-          dayOfWeek={activeStrength.dayOfWeek}
-          dayTitle={`${activeStrengthConfig.label} — ${activeStrengthConfig.title}`}
-          dayKind={activeStrengthConfig.kind}
-          dateKey={activeStrength.checkpoint?.dateKey ?? todayKey}
-          exerciseA={getResolvedExercise(activeStrengthConfig.exerciseAId)}
-          exerciseB={getResolvedExercise(activeStrengthConfig.exerciseBId)}
-          weightA={
-            activeStrength.checkpoint?.weightA ??
-            getExerciseWeight(activeStrengthConfig.exerciseAId)
-          }
-          weightB={
-            activeStrength.checkpoint?.weightB ??
-            getExerciseWeight(activeStrengthConfig.exerciseBId)
-          }
-          lastSummaryA={activeStrengthLastA}
-          lastSummaryB={activeStrengthLastB}
-          format={activeStrength.format}
-          durationMinutes={activeStrength.durationMinutes}
-          includeRampUp={activeStrength.includeRampUp}
-          restTimerSeconds={state.settings.restTimerSeconds}
-          autoRestOnLog={state.settings.autoRestOnLog}
-          onToggleAutoRest={() => setAutoRestOnLog(!state.settings.autoRestOnLog)}
-          initialCheckpoint={activeStrength.checkpoint}
-          muted={muted}
-          onToggleMute={() => setMuted((m) => !m)}
-          voiceCuesEnabled={state.settings.voiceCuesEnabled}
-          onToggleVoiceCues={() =>
-            setVoiceCuesEnabled(!state.settings.voiceCuesEnabled)
-          }
-          trainerTheme={state.settings.trainerTheme}
-          onComplete={handleSessionCompleted}
-          onCancel={() => {
-            setSavedCheckpoint(null)
-            setActiveStrength(null)
-          }}
-        />
-      )}
+      {activeStrength &&
+        activeStrengthConfig &&
+        activeStrengthExerciseAId &&
+        activeStrengthExerciseBId && (
+          <LiveTimerModal
+            dayOfWeek={activeStrength.dayOfWeek}
+            dayTitle={`${activeStrengthConfig.label} — ${activeStrengthConfig.title}`}
+            dayKind={activeStrengthConfig.kind}
+            dateKey={activeStrength.checkpoint?.dateKey ?? todayKey}
+            exerciseA={getResolvedExercise(activeStrengthExerciseAId)}
+            exerciseB={getResolvedExercise(activeStrengthExerciseBId)}
+            weightA={
+              activeStrength.checkpoint?.weightA ??
+              getExerciseWeight(activeStrengthExerciseAId)
+            }
+            weightB={
+              activeStrength.checkpoint?.weightB ??
+              getExerciseWeight(activeStrengthExerciseBId)
+            }
+            onSelectWeight={setExerciseWeight}
+            lastSummaryA={activeStrengthLastA}
+            lastSummaryB={activeStrengthLastB}
+            format={activeStrength.format}
+            durationMinutes={activeStrength.durationMinutes}
+            includeRampUp={activeStrength.includeRampUp}
+            restTimerSeconds={state.settings.restTimerSeconds}
+            autoRestOnLog={state.settings.autoRestOnLog}
+            onToggleAutoRest={() => setAutoRestOnLog(!state.settings.autoRestOnLog)}
+            initialCheckpoint={activeStrength.checkpoint}
+            muted={muted}
+            onToggleMute={handleToggleMute}
+            voiceCuesEnabled={state.settings.voiceCuesEnabled}
+            onToggleVoiceCues={() =>
+              setVoiceCuesEnabled(!state.settings.voiceCuesEnabled)
+            }
+            trainerTheme={state.settings.trainerTheme}
+            onComplete={handleSessionCompleted}
+            onSaveAndPause={() => {
+              setSavedCheckpoint(loadActiveCheckpoint())
+              setActiveStrength(null)
+            }}
+            onCancel={() => {
+              clearActiveCheckpoint()
+              setSavedCheckpoint(null)
+              setActiveStrength(null)
+            }}
+          />
+        )}
 
       {/* Full-Screen Bike HIIT / Steady Spin + 2-Min Abs Finisher */}
       {activeBike && (
@@ -482,10 +585,12 @@ export default function App() {
           scheduledDay={activeBike.scheduledDay}
           dateKey={todayKey}
           initialMode={activeBike.mode}
+          includeAbsFinisher={activeBike.includeAbsFinisher}
+          dayKind={getDayConfig(activeBike.scheduledDay).kind}
           standaloneAbsOnly={activeBike.standaloneAbsOnly}
           defaultAbsFinisher={activeBike.absFinisher}
           muted={muted}
-          onToggleMute={() => setMuted((m) => !m)}
+          onToggleMute={handleToggleMute}
           voiceCuesEnabled={state.settings.voiceCuesEnabled}
           onToggleVoiceCues={() =>
             setVoiceCuesEnabled(!state.settings.voiceCuesEnabled)
@@ -498,9 +603,10 @@ export default function App() {
       {/* Guided Mobility Warm-Up / Cooldown Timer */}
       {activeMobility && (
         <MobilityTimerModal
+          key={activeMobility}
           kind={activeMobility}
           muted={muted}
-          onToggleMute={() => setMuted((m) => !m)}
+          onToggleMute={handleToggleMute}
           voiceCuesEnabled={state.settings.voiceCuesEnabled}
           onToggleVoiceCues={() =>
             setVoiceCuesEnabled(!state.settings.voiceCuesEnabled)

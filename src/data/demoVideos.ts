@@ -120,6 +120,23 @@ export const ALL_VIDEO_DEMO_IDS: readonly string[] = [
 
 export const VIDEO_DEMO_IDS: ReadonlySet<string> = new Set(ALL_VIDEO_DEMO_IDS)
 
+/** The 13 newly added Studio Expansion Pack Bowflex & core exercises (for SwapModal discovery) */
+export const STUDIO_EXPANSION_EXERCISE_IDS: ReadonlySet<string> = new Set([
+  'barbell-hip-thrust',
+  'db-reverse-lunges',
+  'db-calf-raises',
+  'kb-sumo-squat',
+  'incline-db-chest-flyes',
+  'db-pullover',
+  'incline-db-bicep-curls',
+  'db-arnold-press',
+  'barbell-shrugs',
+  'hanging-leg-raises',
+  'kb-russian-twists',
+  'side-plank',
+  'mountain-climbers',
+])
+
 export function hasDemoVideo(
   exercise: Pick<ExerciseDefinition, 'id' | 'isCustom'>,
 ): boolean {
@@ -138,10 +155,18 @@ export interface OfflineVideoCacheStatus {
   cachedCount: number
   totalCount: number
   supported: boolean
+  quotaExceeded?: boolean
 }
 
 function isCacheApiSupported(): boolean {
   return typeof window !== 'undefined' && 'caches' in window
+}
+
+function isQuotaError(err: unknown): boolean {
+  if (err instanceof DOMException) {
+    return err.name === 'QuotaExceededError' || err.code === 22
+  }
+  return err instanceof Error && /quota/i.test(err.message)
 }
 
 function extractDemoIdFromUrl(url: string, ext: 'mp4' | 'jpg'): string | null {
@@ -171,6 +196,20 @@ async function getCachedIds(cache: Cache, ext: 'mp4' | 'jpg'): Promise<Set<strin
   return ids
 }
 
+function countFullyCachedIds(
+  targetIds: readonly string[],
+  cachedVideoIds: ReadonlySet<string>,
+  cachedPosterIds: ReadonlySet<string>,
+): number {
+  let count = 0
+  for (const id of targetIds) {
+    if (cachedVideoIds.has(id) && cachedPosterIds.has(id)) {
+      count += 1
+    }
+  }
+  return count
+}
+
 export async function getOfflineVideoCacheStatus(): Promise<OfflineVideoCacheStatus> {
   const totalCount = ALL_VIDEO_DEMO_IDS.length
   if (!isCacheApiSupported()) {
@@ -178,10 +217,20 @@ export async function getOfflineVideoCacheStatus(): Promise<OfflineVideoCacheSta
   }
 
   try {
-    const videoCache = await window.caches.open(VIDEO_CACHE_NAME)
-    const cachedVideoIds = await getCachedIds(videoCache, 'mp4')
+    const [videoCache, posterCache] = await Promise.all([
+      window.caches.open(VIDEO_CACHE_NAME),
+      window.caches.open(POSTER_CACHE_NAME),
+    ])
+    const [cachedVideoIds, cachedPosterIds] = await Promise.all([
+      getCachedIds(videoCache, 'mp4'),
+      getCachedIds(posterCache, 'jpg'),
+    ])
     return {
-      cachedCount: cachedVideoIds.size,
+      cachedCount: countFullyCachedIds(
+        ALL_VIDEO_DEMO_IDS,
+        cachedVideoIds,
+        cachedPosterIds,
+      ),
       totalCount,
       supported: true,
     }
@@ -190,14 +239,20 @@ export async function getOfflineVideoCacheStatus(): Promise<OfflineVideoCacheSta
   }
 }
 
-export async function precacheAllDemoVideos(
+export async function precacheDemoVideoSubset(
+  rawIds: readonly string[],
   onProgress?: (cached: number, total: number) => void,
   signal?: AbortSignal,
 ): Promise<OfflineVideoCacheStatus> {
-  const totalCount = ALL_VIDEO_DEMO_IDS.length
+  const uniqueTargetIds = Array.from(
+    new Set(rawIds.filter((id) => VIDEO_DEMO_IDS.has(id))),
+  )
+  const subsetTotal = uniqueTargetIds.length
   if (!isCacheApiSupported()) {
-    return { cachedCount: 0, totalCount, supported: false }
+    return { cachedCount: 0, totalCount: ALL_VIDEO_DEMO_IDS.length, supported: false }
   }
+
+  let quotaExceeded = false
 
   try {
     const [videoCache, posterCache] = await Promise.all([
@@ -210,81 +265,137 @@ export async function precacheAllDemoVideos(
       getCachedIds(posterCache, 'jpg'),
     ])
 
-    onProgress?.(cachedVideoIds.size, totalCount)
+    onProgress?.(
+      countFullyCachedIds(uniqueTargetIds, cachedVideoIds, cachedPosterIds),
+      subsetTotal,
+    )
 
-    const queue = ALL_VIDEO_DEMO_IDS.filter(
+    // Warm the 3 tiny Studio Theme preview portraits (~76 KB total) alongside videos
+    for (const themeOpt of TRAINER_THEMES) {
+      if (signal?.aborted || quotaExceeded) break
+      const themeUrl = getTrainerThemePreviewUrl(themeOpt.id)
+      try {
+        const existing = await posterCache.match(themeUrl)
+        if (!existing) {
+          const res = await fetch(themeUrl, { signal })
+          if (res.ok && res.status === 200) {
+            await posterCache.put(themeUrl, res)
+          }
+        }
+      } catch (err) {
+        if (isQuotaError(err)) {
+          quotaExceeded = true
+          break
+        }
+      }
+    }
+
+    const queue = uniqueTargetIds.filter(
       (id) => !cachedVideoIds.has(id) || !cachedPosterIds.has(id),
     )
 
-    if (queue.length === 0 || signal?.aborted) {
-      return {
-        cachedCount: cachedVideoIds.size,
-        totalCount,
-        supported: true,
-      }
-    }
+    if (queue.length > 0 && !signal?.aborted && !quotaExceeded) {
+      let cursor = 0
+      const concurrency = Math.min(3, queue.length)
 
-    let cursor = 0
-    const concurrency = Math.min(3, queue.length)
+      const worker = async () => {
+        while (!signal?.aborted && !quotaExceeded) {
+          const index = cursor
+          if (index >= queue.length) break
+          cursor += 1
 
-    const worker = async () => {
-      while (!signal?.aborted) {
-        const index = cursor
-        if (index >= queue.length) break
-        cursor += 1
+          const id = queue[index]
 
-        const id = queue[index]
-
-        if (!cachedPosterIds.has(id) && !signal?.aborted) {
-          const posterUrl = getDemoPosterUrl(id)
-          try {
-            const res = await fetch(posterUrl, { signal, cache: 'reload' })
-            if (res.ok && res.status === 200) {
-              await posterCache.put(posterUrl, res)
-              cachedPosterIds.add(id)
+          if (!cachedPosterIds.has(id) && !signal?.aborted && !quotaExceeded) {
+            const posterUrl = getDemoPosterUrl(id)
+            try {
+              const res = await fetch(posterUrl, { signal })
+              if (res.ok && res.status === 200) {
+                await posterCache.put(posterUrl, res)
+                cachedPosterIds.add(id)
+              }
+            } catch (err) {
+              if (isQuotaError(err)) {
+                quotaExceeded = true
+                break
+              }
+              if (signal?.aborted) break
             }
-          } catch {
-            if (signal?.aborted) break
+          }
+
+          if (!cachedVideoIds.has(id) && !signal?.aborted && !quotaExceeded) {
+            const videoUrl = getDemoVideoUrl(id)
+            try {
+              const res = await fetch(videoUrl, { signal })
+              if (res.ok && res.status === 200) {
+                await videoCache.put(videoUrl, res)
+                cachedVideoIds.add(id)
+              }
+            } catch (err) {
+              if (isQuotaError(err)) {
+                quotaExceeded = true
+                break
+              }
+              if (signal?.aborted) break
+            }
+          }
+
+          if (!signal?.aborted) {
+            onProgress?.(
+              countFullyCachedIds(uniqueTargetIds, cachedVideoIds, cachedPosterIds),
+              subsetTotal,
+            )
           }
         }
-
-        if (!cachedVideoIds.has(id) && !signal?.aborted) {
-          const videoUrl = getDemoVideoUrl(id)
-          try {
-            const res = await fetch(videoUrl, { signal, cache: 'reload' })
-            if (res.ok && res.status === 200) {
-              await videoCache.put(videoUrl, res)
-              cachedVideoIds.add(id)
-            }
-          } catch {
-            if (signal?.aborted) break
-          }
-        }
-
-        if (!signal?.aborted) {
-          onProgress?.(cachedVideoIds.size, totalCount)
-        }
       }
-    }
 
-    await Promise.all(Array.from({ length: concurrency }, () => worker()))
+      await Promise.all(Array.from({ length: concurrency }, () => worker()))
+    }
 
     return {
-      cachedCount: cachedVideoIds.size,
-      totalCount,
+      cachedCount: countFullyCachedIds(
+        ALL_VIDEO_DEMO_IDS,
+        cachedVideoIds,
+        cachedPosterIds,
+      ),
+      totalCount: ALL_VIDEO_DEMO_IDS.length,
       supported: true,
+      quotaExceeded,
     }
-  } catch {
-    return { cachedCount: 0, totalCount, supported: false }
+  } catch (err) {
+    return {
+      cachedCount: 0,
+      totalCount: ALL_VIDEO_DEMO_IDS.length,
+      supported: true,
+      quotaExceeded: isQuotaError(err),
+    }
   }
+}
+
+export async function precacheAllDemoVideos(
+  onProgress?: (cached: number, total: number) => void,
+  signal?: AbortSignal,
+): Promise<OfflineVideoCacheStatus> {
+  return precacheDemoVideoSubset(ALL_VIDEO_DEMO_IDS, onProgress, signal)
 }
 
 export async function clearDemoVideoCache(): Promise<void> {
   if (!isCacheApiSupported()) return
   try {
+    const [videoCache, posterCache] = await Promise.all([
+      window.caches.open(VIDEO_CACHE_NAME),
+      window.caches.open(POSTER_CACHE_NAME),
+    ])
+    const [videoKeys, posterKeys] = await Promise.all([
+      videoCache.keys(),
+      posterCache.keys(),
+    ])
     await Promise.all([
-      window.caches.delete(VIDEO_CACHE_NAME),
-      window.caches.delete(POSTER_CACHE_NAME),
+      ...videoKeys.map((req) => videoCache.delete(req)),
+      // Preserve /themes/*.jpg portraits while removing /demos/*.jpg posters
+      ...posterKeys
+        .filter((req) => extractDemoIdFromUrl(req.url, 'jpg') !== null)
+        .map((req) => posterCache.delete(req)),
     ])
   } catch {
     // Ignore storage restriction errors

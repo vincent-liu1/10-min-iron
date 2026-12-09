@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from 'react'
 import { getDemoPosterUrl, getDemoVideoUrl } from '../data/demoVideos'
 import { MOBILITY_ROUTINES } from '../data/mobility'
 import { formatDuration } from '../data/schedule'
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
 import { useWakeLock } from '../hooks/useWakeLock'
 import type { MobilityRoutineKind } from '../types'
 import {
@@ -55,6 +56,8 @@ export function MobilityTimerModal({
   onToggleVoiceCues,
   onClose,
 }: MobilityTimerModalProps) {
+  useBodyScrollLock(true)
+
   const routine = MOBILITY_ROUTINES[kind]
   const isWarmup = kind === 'warmup'
   const accentHex = routine.accentHex
@@ -90,51 +93,54 @@ export function MobilityTimerModal({
     if (!voiceCuesEnabled) stopVoice()
   }, [voiceCuesEnabled])
 
-  useEffect(() => {
-    return () => stopVoice()
-  }, [])
-
-  // Announce first step on launch (or if routine kind switches)
+  // Announce first step on launch (resets ref in cleanup so StrictMode remount speaks cleanly)
   useEffect(() => {
     if (announcedKindRef.current === kind) return
     announcedKindRef.current = kind
-    stepIndexRef.current = 0
-    stepRemainingMsRef.current = routine.steps[0].durationSec * 1000
-    lastCountdownKeyRef.current = ''
-    setStepIndex(0)
-    setStepRemainingMs(routine.steps[0].durationSec * 1000)
-    setIsComplete(false)
-    setIsRunning(true)
     speakCue(routine.steps[0].title, mutedRef.current, voiceRef.current)
+    return () => {
+      announcedKindRef.current = null
+      stopVoice()
+    }
   }, [kind, routine.steps])
 
-  // Close cleanly on Escape key
+  // Escape pauses first if actively running, or closes when paused / complete
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      if (isRunning && !isComplete) {
+        setIsRunning(false)
+      } else {
+        onClose()
+      }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onClose])
+  }, [isRunning, isComplete, onClose])
 
-  // Keep studio loop video playing cleanly across step transitions
+  // Sync studio loop video play/pause with timer state across step transitions
   const videoUnavailable = Boolean(failedVideoIds[currentStep.videoId])
   useEffect(() => {
     if (isComplete || videoUnavailable) return
     const el = videoRef.current
     if (!el) return
     el.muted = true
-    const playPromise = el.play()
-    if (playPromise) {
-      playPromise.catch(() => {
-        // Autoplay may wait for user gesture in low-power mode; poster stays visible
-      })
+    if (isRunning) {
+      const playPromise = el.play()
+      if (playPromise) {
+        playPromise.catch(() => {
+          // Autoplay may wait for user gesture in low-power mode; poster stays visible
+        })
+      }
+    } else {
+      el.pause()
     }
-  }, [currentStep.videoId, isComplete, videoUnavailable])
+  }, [currentStep.videoId, isComplete, videoUnavailable, isRunning])
 
   const { isLocked } = useWakeLock(isRunning && !isComplete)
 
-  // High-precision interval countdown with 3-2-1 beeps, auto-advance chime + voice, and completion fanfare
+  // High-precision interval countdown preserving step overflow ms across background/screen locks
   useEffect(() => {
     if (!isRunning || isComplete) return
     lastTickRef.current = Date.now()
@@ -144,43 +150,65 @@ export function MobilityTimerModal({
       const delta = Math.max(0, now - lastTickRef.current)
       lastTickRef.current = now
 
-      const nextMs = Math.max(0, stepRemainingMsRef.current - delta)
-      const currentIdx = stepIndexRef.current
-      const secLeft = Math.ceil(nextMs / 1000)
+      let remainingDelta = delta
+      let idx = stepIndexRef.current
+      let rem = stepRemainingMsRef.current
+      let advanced = false
+      let finished = false
 
-      if (secLeft >= 1 && secLeft <= 3 && nextMs > 0) {
-        const cueKey = `step-${currentIdx}-${secLeft}`
+      while (remainingDelta > 0) {
+        if (rem > remainingDelta) {
+          rem -= remainingDelta
+          remainingDelta = 0
+        } else {
+          remainingDelta -= rem
+          if (idx < routine.steps.length - 1) {
+            idx += 1
+            rem = routine.steps[idx].durationSec * 1000
+            advanced = true
+          } else {
+            rem = 0
+            remainingDelta = 0
+            finished = true
+          }
+        }
+      }
+
+      if (finished) {
+        stepIndexRef.current = idx
+        stepRemainingMsRef.current = 0
+        setStepIndex(idx)
+        setStepRemainingMs(0)
+        setIsRunning(false)
+        setIsComplete(true)
+        playCompletionFanfare(mutedRef.current)
+        speakCue('Mobility complete', mutedRef.current, voiceRef.current)
+        return
+      }
+
+      if (advanced) {
+        const nextStepItem = routine.steps[idx]
+        stepIndexRef.current = idx
+        stepRemainingMsRef.current = rem
+        lastCountdownKeyRef.current = ''
+        setStepIndex(idx)
+        setStepRemainingMs(rem)
+        playTransitionChime(mutedRef.current)
+        speakCue(nextStepItem.title, mutedRef.current, voiceRef.current)
+        return
+      }
+
+      const secLeft = Math.ceil(rem / 1000)
+      if (secLeft >= 1 && secLeft <= 3 && rem > 0) {
+        const cueKey = `step-${idx}-${secLeft}`
         if (lastCountdownKeyRef.current !== cueKey) {
           lastCountdownKeyRef.current = cueKey
           playCountdownBeep(mutedRef.current)
         }
       }
 
-      if (nextMs === 0) {
-        if (currentIdx < routine.steps.length - 1) {
-          const nextIdx = currentIdx + 1
-          const nextStepItem = routine.steps[nextIdx]
-          const nextDurationMs = nextStepItem.durationSec * 1000
-          stepIndexRef.current = nextIdx
-          stepRemainingMsRef.current = nextDurationMs
-          lastCountdownKeyRef.current = ''
-          setStepIndex(nextIdx)
-          setStepRemainingMs(nextDurationMs)
-          playTransitionChime(mutedRef.current)
-          speakCue(nextStepItem.title, mutedRef.current, voiceRef.current)
-        } else {
-          stepRemainingMsRef.current = 0
-          setStepRemainingMs(0)
-          setIsRunning(false)
-          setIsComplete(true)
-          playCompletionFanfare(mutedRef.current)
-          speakCue('Mobility complete', mutedRef.current, voiceRef.current)
-        }
-        return
-      }
-
-      stepRemainingMsRef.current = nextMs
-      setStepRemainingMs(nextMs)
+      stepRemainingMsRef.current = rem
+      setStepRemainingMs(rem)
     }, 100)
 
     return () => window.clearInterval(id)
@@ -245,7 +273,12 @@ export function MobilityTimerModal({
   const totalRemainingSec = isComplete ? 0 : stepSecLeft + upcomingSeconds
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black text-white">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={routine.title}
+      className="fixed inset-0 z-50 flex flex-col bg-black text-white"
+    >
       {/* Apple Fitness+ Top Navigation Bar */}
       <div className="duo-shell safe-x flex items-center justify-between gap-2 border-b border-white/[0.08] py-2 safe-top">
         <div className="min-w-0">
@@ -305,7 +338,12 @@ export function MobilityTimerModal({
           <button
             type="button"
             onClick={() => {
-              unlockAudio()
+              if (!muted) {
+                stopVoice()
+              } else {
+                unlockAudio()
+                unlockVoice()
+              }
               onToggleMute()
             }}
             aria-label={muted ? 'Unmute audio' : 'Mute audio'}
@@ -332,7 +370,7 @@ export function MobilityTimerModal({
       </div>
 
       {/* 4-Segment Tappable Top Progress Strip */}
-      <div className="duo-shell safe-x pt-2.5 pb-1">
+      <div className="duo-shell safe-x pt-1 pb-0.5">
         <div
           className="grid grid-cols-4 gap-1.5"
           role="tablist"
@@ -355,7 +393,7 @@ export function MobilityTimerModal({
                 aria-selected={isCurrent}
                 aria-label={`Jump to Step ${idx + 1}: ${step.title}`}
                 onClick={() => jumpToStep(idx, true)}
-                className="group flex flex-col gap-1 text-left focus-visible:outline-none"
+                className="group flex flex-col gap-1.5 py-2 text-left focus-visible:outline-none"
               >
                 <div className="h-2 w-full overflow-hidden rounded-full bg-[#2C2C2E] transition group-active:scale-y-110">
                   <div

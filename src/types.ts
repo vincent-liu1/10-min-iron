@@ -99,6 +99,12 @@ export interface ExerciseSessionSummary {
   sets: number[] // array of reps or seconds per working set
   totalValue: number
   trackingUnit: TrackingUnit
+  /** Optional metadata snapshot so deleting a custom exercise never breaks historical stats/PRs/CSV */
+  name?: string
+  equipment?: EquipmentId
+  category?: ExerciseCategory
+  singleDumbbell?: boolean
+  perLegSet?: boolean
 }
 
 export type SessionKind = 'core' | 'bonus-strength' | 'bonus-parent' | 'bonus-bike' | 'rest'
@@ -133,8 +139,11 @@ export interface ActiveWorkoutCheckpoint {
   totalElapsedSec: number
   manualSlot: 'A' | 'B'
   loggedEntries: { id: string; slot: 'A' | 'B'; value: number }[]
+  exerciseAId?: string
+  exerciseBId?: string
   weightA?: number
   weightB?: number
+  restRemainingMs?: number
   savedAt: number
 }
 
@@ -188,6 +197,8 @@ export interface AppSettings {
   defaultAbsFinisher: AbsFinisherId
   /** Studio Trainer outfit & accent theme */
   trainerTheme: TrainerTheme
+  /** Preferred WFH Apple Calendar reminder wall-clock time (HH:MM, 24h) */
+  reminderTime?: string
 }
 
 export interface AppDataState {

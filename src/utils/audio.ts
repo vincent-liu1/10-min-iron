@@ -5,6 +5,11 @@
 
 let sharedCtx: AudioContext | null = null
 
+function needsAudioResume(ctx: AudioContext): boolean {
+  const state = ctx.state as string
+  return state === 'suspended' || state === 'interrupted'
+}
+
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null
   const AudioCtx =
@@ -14,8 +19,8 @@ function getAudioContext(): AudioContext | null {
   if (!sharedCtx) {
     sharedCtx = new AudioCtx()
   }
-  if (sharedCtx.state === 'suspended') {
-    void sharedCtx.resume()
+  if (needsAudioResume(sharedCtx)) {
+    void sharedCtx.resume().catch(() => {})
   }
   return sharedCtx
 }
@@ -24,8 +29,8 @@ function getAudioContext(): AudioContext | null {
 export function unlockAudio(): void {
   const ctx = getAudioContext()
   if (!ctx) return
-  if (ctx.state === 'suspended') {
-    void ctx.resume()
+  if (needsAudioResume(ctx)) {
+    void ctx.resume().catch(() => {})
   }
   // Tiny silent buffer keeps iOS audio session warm
   try {
@@ -47,11 +52,7 @@ interface ToneSpec {
   gain?: number
 }
 
-function playSequence(tones: ToneSpec[], muted: boolean): void {
-  if (muted) return
-  const ctx = getAudioContext()
-  if (!ctx) return
-
+function scheduleTones(ctx: AudioContext, tones: ToneSpec[]): void {
   const now = ctx.currentTime
   for (const tone of tones) {
     const osc = ctx.createOscillator()
@@ -74,6 +75,22 @@ function playSequence(tones: ToneSpec[], muted: boolean): void {
     osc.start(start)
     osc.stop(end + 0.02)
   }
+}
+
+function playSequence(tones: ToneSpec[], muted: boolean): void {
+  if (muted) return
+  const ctx = getAudioContext()
+  if (!ctx) return
+
+  if (needsAudioResume(ctx)) {
+    void ctx
+      .resume()
+      .then(() => scheduleTones(ctx, tones))
+      .catch(() => {})
+    return
+  }
+
+  scheduleTones(ctx, tones)
 }
 
 /** Short crisp pip for 3, 2, 1 countdowns */
@@ -261,12 +278,19 @@ function pickVoice(): SpeechSynthesisVoice | null {
   }
 }
 
+let voicePrimed = false
+
 /** Call inside a user click/tap handler to prime mobile Safari SpeechSynthesis */
 export function unlockVoice(): void {
   if (!isVoiceSupported()) return
   try {
-    window.speechSynthesis.cancel()
     pickVoice()
+    if (!voicePrimed) {
+      voicePrimed = true
+      const silent = new SpeechSynthesisUtterance('')
+      silent.volume = 0
+      window.speechSynthesis.speak(silent)
+    }
   } catch {
     // Ignore speech synthesis unlock errors
   }

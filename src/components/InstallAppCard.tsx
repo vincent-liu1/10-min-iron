@@ -20,11 +20,11 @@ export function InstallAppCard({ pwa, compact = false, onDismiss }: InstallAppCa
   return (
     <div className="ios-card p-4">
       <div className="flex items-start justify-between gap-2.5">
-        <div className="flex items-start gap-3">
+        <div className="flex min-w-0 items-start gap-3">
           <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0A84FF]/15 text-[#0A84FF]">
             <Smartphone className="h-4 w-4" />
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-[15px] font-semibold text-white">
                 {pwa.isStandalone
@@ -32,7 +32,7 @@ export function InstallAppCard({ pwa, compact = false, onDismiss }: InstallAppCa
                   : 'Add to Home Screen'}
               </h3>
               {pwa.offlineReady && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#30D158]/15 px-2 py-0.5 text-[11px] font-medium text-[#30D158]">
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#30D158]/15 px-2 py-0.5 text-[11px] font-medium text-[#30D158]">
                   <WifiOff className="h-3 w-3" /> Offline Ready
                 </span>
               )}
@@ -69,7 +69,7 @@ export function InstallAppCard({ pwa, compact = false, onDismiss }: InstallAppCa
             type="button"
             onClick={onDismiss}
             aria-label="Dismiss install banner"
-            className="rounded-full p-1 text-[#8E8E93] active:bg-[#2C2C2E]"
+            className="-mr-1 -mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#8E8E93] transition active:bg-[#2C2C2E] active:text-white"
           >
             <X className="h-4 w-4" />
           </button>

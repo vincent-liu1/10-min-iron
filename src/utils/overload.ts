@@ -49,6 +49,37 @@ export interface ExerciseProgressInsight {
   sessionVolume?: number
 }
 
+export function resolveExerciseForSummary(
+  summary: ExerciseSessionSummary,
+  customExercises: readonly ExerciseDefinition[] = [],
+  repTargetOverrides?: Record<string, ExerciseRepTargetOverride>,
+): ExerciseDefinition {
+  const base = getExercise(summary.exerciseId, customExercises, repTargetOverrides)
+  const isUnknownFallback =
+    base.isCustom &&
+    !customExercises.some((ex) => ex.id === summary.exerciseId)
+  if (!isUnknownFallback) {
+    return base
+  }
+  return {
+    ...base,
+    name: summary.name ?? base.name,
+    shortName: summary.name ? summary.name.slice(0, 22) : base.shortName,
+    equipment: summary.equipment ?? base.equipment,
+    category: summary.category ?? base.category,
+    singleDumbbell: summary.singleDumbbell ?? base.singleDumbbell,
+    perLegSet: summary.perLegSet ?? base.perLegSet,
+    trackingUnit: summary.trackingUnit ?? base.trackingUnit,
+  }
+}
+
+export function compareSessionsChronoDesc(a: WorkoutSession, b: WorkoutSession): number {
+  if (a.dateKey !== b.dateKey) {
+    return a.dateKey < b.dateKey ? 1 : -1
+  }
+  return b.completedAt - a.completedAt
+}
+
 export function computeEstimated1RM(totalLoadLbs: number, reps: number): number {
   if (totalLoadLbs <= 0 || reps <= 0) return 0
   if (reps === 1) return Math.round(totalLoadLbs)
@@ -102,8 +133,9 @@ export function getWeekSummary(
   }
 
   const coreCompletedDays = Array.from(coreDaySet)
-  const coreCount = coreCompletedDays.length
-  const wonWeek = coreTarget > 0 && coreCount >= coreTarget
+  const rawCoreCount = coreCompletedDays.length
+  const coreCount = coreTarget > 0 ? Math.min(rawCoreCount, coreTarget) : rawCoreCount
+  const wonWeek = coreTarget > 0 && rawCoreCount >= coreTarget
 
   return {
     weekStartKey,
@@ -198,7 +230,7 @@ export function getLastExerciseSummary(
   sessions: WorkoutSession[],
   excludeSessionId?: string,
 ): { session: WorkoutSession; summary: ExerciseSessionSummary } | null {
-  const sorted = [...sessions].sort((a, b) => b.completedAt - a.completedAt)
+  const sorted = [...sessions].sort(compareSessionsChronoDesc)
   for (const session of sorted) {
     if (excludeSessionId && session.id === excludeSessionId) continue
     const found = session.exercises.find(
@@ -218,7 +250,7 @@ export function computeExercisePRs(
   for (const session of sessions) {
     for (const exSummary of session.exercises) {
       if (exSummary.totalValue <= 0) continue
-      const def = getExercise(exSummary.exerciseId, customExercises)
+      const def = resolveExerciseForSummary(exSummary, customExercises)
       const bestSet = exSummary.sets.length > 0 ? Math.max(...exSummary.sets) : exSummary.totalValue
       const totalLoad =
         isBowflexEquipment(def.equipment) && exSummary.weight !== undefined
@@ -303,13 +335,21 @@ export function evaluateSessionOverload(
 
   for (const exSummary of session.exercises) {
     if (exSummary.totalValue <= 0) continue
-    const def = getExercise(exSummary.exerciseId, customExercises, repTargetOverrides)
+    const def = resolveExerciseForSummary(
+      exSummary,
+      customExercises,
+      repTargetOverrides,
+    )
     const priorPR = priorPRs[exSummary.exerciseId]
     const last = getLastExerciseSummary(exSummary.exerciseId, priorSessions, session.id)
     const lastFeltHard = last?.session.feel === 'hard'
     const twoConsecutiveHard = feel === 'hard' && lastFeltHard
 
-    if (isBowflexEquipment(def.equipment) && exSummary.weight !== undefined) {
+    if (
+      isBowflexEquipment(def.equipment) &&
+      def.trackingUnit === 'reps' &&
+      exSummary.weight !== undefined
+    ) {
       const target = def.levelUpRepTarget ?? def.defaultRepsPerSet ?? 10
       const workingSets = exSummary.sets.filter((v) => v > 0)
       const minSet = workingSets.length > 0 ? Math.min(...workingSets) : 0
@@ -511,11 +551,13 @@ export function evaluateSessionOverload(
           : 'Baseline logged'
         const repsShort = workingSets.length >= 2 ? Math.max(0, target - minSet) : 0
         const levelHint =
-          feel === 'easy'
-            ? `Felt Easy — push toward ${target}+ ${repUnit} across 2+ sets to unlock the next dial.`
-            : repsShort > 0 && repsShort <= 2
-              ? `Just ${repsShort} ${repsShort === 1 ? 'rep' : 'reps'}/set shy of next dial!`
-              : `Hit ${target}+ ${repUnit} across all working sets to level up.`
+          workingSets.length < 2 && minSet >= target
+            ? `Strong set! Log 2+ sets at ${target}+ ${repUnit} to unlock the next dial.`
+            : feel === 'easy'
+              ? `Felt Easy — push toward ${target}+ ${repUnit} across 2+ sets to unlock the next dial.`
+              : repsShort > 0 && repsShort <= 2
+                ? `Just ${repsShort} ${repsShort === 1 ? 'rep' : 'reps'}/set shy of next dial!`
+                : `Hit ${target}+ ${repUnit} across 2+ working sets to level up.`
         insights.push({
           exerciseId: def.id,
           exerciseName: def.name,
@@ -548,13 +590,17 @@ export function evaluateSessionOverload(
       continue
     }
 
-    if (feel === 'hard' && !isNewPR) {
+    if (feel === 'hard') {
       insights.push({
         exerciseId: def.id,
         exerciseName: def.name,
         type: 'deload-advice',
-        headline: 'Grinder Logged · Consolidate Volume',
+        headline: isNewPR
+          ? `New PR (Grinder): ${exSummary.totalValue}${unitLabel} · Consolidate`
+          : 'Grinder Logged · Consolidate Volume',
         detail: `Smart play: repeat ${exSummary.totalValue}${unitLabel} next week until every rep feels smooth and controlled.`,
+        isNewPR: isNewPR || undefined,
+        prBadges: isNewPR ? ['Rep PR'] : undefined,
       })
       continue
     }
@@ -628,7 +674,7 @@ export function computeMuscleGroupBalance(
     if (session.dateKey < startDateKey || session.dateKey > endDateKey) continue
     for (const ex of session.exercises) {
       if (ex.totalValue <= 0) continue
-      const def = getExercise(ex.exerciseId, customExercises)
+      const def = resolveExerciseForSummary(ex, customExercises)
       const setCount = ex.sets.length > 0 ? ex.sets.length : 1
       counts[def.category].sets += setCount
       counts[def.category].vol += computeExerciseVolume(def, ex)
@@ -741,7 +787,7 @@ export function computeMuscleReadiness(
 
     for (const ex of session.exercises) {
       if (ex.totalValue <= 0) continue
-      const def = getExercise(ex.exerciseId, customExercises)
+      const def = resolveExerciseForSummary(ex, customExercises)
       const bucket = stats[def.category]
 
       if (bucket.daysSinceWorked === null || daysDiff < bucket.daysSinceWorked) {
@@ -825,7 +871,7 @@ export function computeMilestones(
 
     for (const ex of session.exercises) {
       if (ex.totalValue <= 0) continue
-      const def = getExercise(ex.exerciseId, customExercises)
+      const def = resolveExerciseForSummary(ex, customExercises)
       lifetimeVolumeLbs += computeExerciseVolume(def, ex)
 
       if (isBowflexEquipment(def.equipment) && ex.weight !== undefined) {

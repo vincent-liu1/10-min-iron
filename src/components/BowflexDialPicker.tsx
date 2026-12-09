@@ -1,5 +1,5 @@
 import { Check, Minus, Plus } from 'lucide-react'
-import { useEffect, useId, useRef } from 'react'
+import { useCallback, useEffect, useId, useRef, type KeyboardEvent } from 'react'
 import {
   formatDialWeight,
   getIncrements,
@@ -13,6 +13,7 @@ export interface BowflexDialPickerProps {
   equipment: BowflexEquipmentId
   exercise: ExerciseDefinition
   weight: number
+  muted?: boolean
   onSelectWeight: (weight: number) => void
   onClose: () => void
 }
@@ -584,6 +585,7 @@ export function BowflexDialPicker({
   equipment,
   exercise,
   weight,
+  muted = false,
   onSelectWeight,
   onClose,
 }: BowflexDialPickerProps) {
@@ -596,29 +598,54 @@ export function BowflexDialPicker({
   const wheelRef = useRef<HTMLDivElement | null>(null)
   const initializedEquipmentRef = useRef<BowflexEquipmentId | null>(null)
   const lastReportedWeightRef = useRef<number>(snappedWeight)
-  const isProgrammaticScrollRef = useRef(false)
-  const programmaticTimerRef = useRef<number | null>(null)
+  const programmaticTargetLeftRef = useRef<number | null>(null)
+  const scrollIdleTimerRef = useRef<number | null>(null)
+  const wheelDeltaAccumRef = useRef<number>(0)
+  const lastWheelTsRef = useRef<number>(0)
 
-  const lockProgrammaticScroll = () => {
-    isProgrammaticScrollRef.current = true
-    if (programmaticTimerRef.current !== null) {
-      window.clearTimeout(programmaticTimerRef.current)
-    }
-    programmaticTimerRef.current = window.setTimeout(() => {
-      isProgrammaticScrollRef.current = false
-      programmaticTimerRef.current = null
-    }, 380)
-  }
-
-  useEffect(() => {
-    return () => {
-      if (programmaticTimerRef.current !== null) {
-        window.clearTimeout(programmaticTimerRef.current)
-      }
+  const clearProgrammaticLock = useCallback(() => {
+    programmaticTargetLeftRef.current = null
+    if (scrollIdleTimerRef.current !== null) {
+      window.clearTimeout(scrollIdleTimerRef.current)
+      scrollIdleTimerRef.current = null
     }
   }, [])
 
-  // Center wheel on initial mount and whenever weight changes externally
+  const armProgrammaticIdleUnlock = useCallback(() => {
+    if (scrollIdleTimerRef.current !== null) {
+      window.clearTimeout(scrollIdleTimerRef.current)
+    }
+    scrollIdleTimerRef.current = window.setTimeout(() => {
+      programmaticTargetLeftRef.current = null
+      scrollIdleTimerRef.current = null
+    }, 140)
+  }, [])
+
+  const startProgrammaticScroll = useCallback(
+    (targetLeft: number) => {
+      programmaticTargetLeftRef.current = targetLeft
+      armProgrammaticIdleUnlock()
+    },
+    [armProgrammaticIdleUnlock],
+  )
+
+  // Detect native scrollend (with cleanup of any pending idle fallback timer)
+  useEffect(() => {
+    const el = wheelRef.current
+    if (!el) return
+    const handleScrollEnd = () => {
+      if (programmaticTargetLeftRef.current !== null) {
+        clearProgrammaticLock()
+      }
+    }
+    el.addEventListener('scrollend', handleScrollEnd)
+    return () => {
+      el.removeEventListener('scrollend', handleScrollEnd)
+      clearProgrammaticLock()
+    }
+  }, [clearProgrammaticLock])
+
+  // Center wheel on initial mount, equipment switch, and external weight changes
   useEffect(() => {
     const el = wheelRef.current
     if (!el) return
@@ -627,30 +654,83 @@ export function BowflexDialPicker({
     if (initializedEquipmentRef.current !== equipment) {
       initializedEquipmentRef.current = equipment
       lastReportedWeightRef.current = snappedWeight
+      startProgrammaticScroll(targetLeft)
       el.scrollLeft = targetLeft
       return
     }
 
     if (snappedWeight !== lastReportedWeightRef.current) {
       lastReportedWeightRef.current = snappedWeight
-      lockProgrammaticScroll()
+      startProgrammaticScroll(targetLeft)
       el.scrollTo({ left: targetLeft, behavior: 'smooth' })
     }
-  }, [activeIndex, equipment, snappedWeight])
+  }, [activeIndex, equipment, snappedWeight, startProgrammaticScroll])
 
-  const selectDetent = (nextWeight: number) => {
-    const idx = increments.indexOf(nextWeight)
-    if (idx === -1) return
-    playDialClick(false)
-    lastReportedWeightRef.current = nextWeight
-    lockProgrammaticScroll()
-    onSelectWeight(nextWeight)
-    wheelRef.current?.scrollTo({ left: idx * ITEM_WIDTH, behavior: 'smooth' })
-  }
+  const selectDetent = useCallback(
+    (nextWeight: number) => {
+      const idx = increments.indexOf(nextWeight)
+      if (idx === -1) return
+      const targetLeft = idx * ITEM_WIDTH
+      playDialClick(muted)
+      lastReportedWeightRef.current = nextWeight
+      startProgrammaticScroll(targetLeft)
+      onSelectWeight(nextWeight)
+      wheelRef.current?.scrollTo({ left: targetLeft, behavior: 'smooth' })
+    },
+    [increments, muted, onSelectWeight, startProgrammaticScroll],
+  )
+
+  // Translate desktop vertical mouse wheel smoothly into horizontal detent steps
+  useEffect(() => {
+    const el = wheelRef.current
+    if (!el) return
+
+    const handleNativeWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || event.deltaY === 0) {
+        return
+      }
+      event.preventDefault()
+
+      const now = performance.now()
+      if (now - lastWheelTsRef.current > 180) {
+        wheelDeltaAccumRef.current = 0
+      }
+      lastWheelTsRef.current = now
+      wheelDeltaAccumRef.current += event.deltaY
+
+      if (Math.abs(wheelDeltaAccumRef.current) < 28) return
+
+      const direction = wheelDeltaAccumRef.current > 0 ? 1 : -1
+      wheelDeltaAccumRef.current = 0
+      const nextIndex = Math.max(
+        0,
+        Math.min(increments.length - 1, activeIndex + direction),
+      )
+      const nextWeight = increments[nextIndex]
+      if (nextWeight !== undefined && nextIndex !== activeIndex) {
+        selectDetent(nextWeight)
+      }
+    }
+
+    el.addEventListener('wheel', handleNativeWheel, { passive: false })
+    return () => {
+      el.removeEventListener('wheel', handleNativeWheel)
+    }
+  }, [activeIndex, increments, selectDetent])
 
   const handleWheelScroll = () => {
     const el = wheelRef.current
-    if (!el || isProgrammaticScrollRef.current) return
+    if (!el) return
+
+    const targetLeft = programmaticTargetLeftRef.current
+    if (targetLeft !== null) {
+      if (Math.abs(el.scrollLeft - targetLeft) <= 1.5) {
+        clearProgrammaticLock()
+      } else {
+        armProgrammaticIdleUnlock()
+      }
+      return
+    }
 
     const idx = Math.max(
       0,
@@ -659,8 +739,28 @@ export function BowflexDialPicker({
     const candidate = increments[idx]
     if (candidate !== undefined && candidate !== lastReportedWeightRef.current) {
       lastReportedWeightRef.current = candidate
-      playDialClick(false)
+      playDialClick(muted)
       onSelectWeight(candidate)
+    }
+  }
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    let nextIndex: number | null = null
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
+      nextIndex = Math.max(0, activeIndex - 1)
+    } else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
+      nextIndex = Math.min(increments.length - 1, activeIndex + 1)
+    } else if (event.key === 'Home') {
+      nextIndex = 0
+    } else if (event.key === 'End') {
+      nextIndex = increments.length - 1
+    }
+
+    if (nextIndex === null) return
+    event.preventDefault()
+    const nextWeight = increments[nextIndex]
+    if (nextWeight !== undefined && nextWeight !== snappedWeight) {
+      selectDetent(nextWeight)
     }
   }
 
@@ -701,7 +801,7 @@ export function BowflexDialPicker({
         <button
           type="button"
           onClick={() => {
-            playDialClick(false)
+            playDialClick(muted)
             onClose()
           }}
           className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-[#FF9F0A] px-3 text-[12px] font-semibold text-black transition active:opacity-75"
@@ -747,10 +847,14 @@ export function BowflexDialPicker({
         {/* Snap-scrollable detent ruler */}
         <div
           ref={wheelRef}
+          tabIndex={0}
           onScroll={handleWheelScroll}
+          onPointerDown={clearProgrammaticLock}
+          onTouchStart={clearProgrammaticLock}
+          onKeyDown={handleKeyDown}
           role="listbox"
           aria-label={`${EQUIPMENT_SERIES_LABEL[equipment]} weight dial`}
-          className="flex snap-x snap-mandatory items-center overflow-x-auto py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="flex snap-x snap-mandatory items-center overflow-x-auto py-2 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#FF9F0A]/70 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           <div
             className="shrink-0"

@@ -37,6 +37,7 @@ interface ExerciseCardProps {
   exercise: ExerciseDefinition
   dayKind: DayKind
   weight?: number
+  muted?: boolean
   lastSummary?: { dateKey: string; summary: ExerciseSessionSummary } | null
   pr?: ExercisePR
   levelUpSuggestion?: LevelUpSuggestion
@@ -61,6 +62,7 @@ export function ExerciseCard({
   exercise,
   dayKind,
   weight,
+  muted = false,
   lastSummary,
   pr,
   levelUpSuggestion,
@@ -128,7 +130,7 @@ export function ExerciseCard({
         <button
           type="button"
           onClick={onOpenSwap}
-          className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#2C2C2E] px-3 text-[12px] font-semibold text-white/90 transition active:bg-[#3A3A3C]"
+          className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-full bg-[#2C2C2E] px-3.5 text-[12px] font-semibold text-white/90 transition active:bg-[#3A3A3C]"
         >
           <ArrowLeftRight className="h-3.5 w-3.5 text-[#8E8E93]" />
           <span>Swap</span>
@@ -162,10 +164,10 @@ export function ExerciseCard({
                   <button
                     type="button"
                     onClick={() => {
-                      playDialClick(false)
+                      playDialClick(muted)
                       onSelectWeight(levelUpSuggestion.suggestedWeight)
                     }}
-                    className="mt-1.5 inline-flex items-center rounded-full bg-[#30D158] px-2.5 py-0.5 text-[11px] font-semibold text-black active:opacity-75"
+                    className="mt-2 inline-flex min-h-9 items-center rounded-full bg-[#30D158] px-3.5 py-1.5 text-[12px] font-semibold text-black active:opacity-75"
                   >
                     Apply {formatDialWeight(exercise, levelUpSuggestion.suggestedWeight)}
                   </button>
@@ -177,9 +179,9 @@ export function ExerciseCard({
               type="button"
               onClick={onDismissLevelUp}
               aria-label="Dismiss level-up badge"
-              className="rounded-full p-1 text-[#30D158]/70 active:bg-[#30D158]/20"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#30D158]/80 active:bg-[#30D158]/20"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </button>
           )}
         </div>
@@ -193,7 +195,7 @@ export function ExerciseCard({
               type="button"
               disabled={atMin}
               onClick={() => {
-                playDialClick(false)
+                playDialClick(muted)
                 onStepWeight(-1)
               }}
               aria-label={`Decrease ${exercise.name} dial weight`}
@@ -231,7 +233,7 @@ export function ExerciseCard({
               type="button"
               disabled={atMax}
               onClick={() => {
-                playDialClick(false)
+                playDialClick(muted)
                 onStepWeight(1)
               }}
               aria-label={`Increase ${exercise.name} dial weight`}
@@ -246,6 +248,7 @@ export function ExerciseCard({
               equipment={bowflexEquipment}
               exercise={exercise}
               weight={weight}
+              muted={muted}
               onSelectWeight={onSelectWeight}
               onClose={() => setDialOpen(false)}
             />
@@ -315,17 +318,17 @@ export function ExerciseCard({
             <button
               type="button"
               onClick={() => setEditingTarget((v) => !v)}
-              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold transition ${
+              className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition ${
                 editingTarget || hasCustomTarget
                   ? 'bg-[#FF9F0A]/15 text-[#FF9F0A]'
-                  : 'bg-[#2C2C2E] text-[#EBEBF5]/80 active:bg-[#3A3A3C]'
+                  : 'bg-[#2C2C2E] text-[#EBEBF5]/85 active:bg-[#3A3A3C]'
               }`}
             >
               <span>
                 Goal {currentTarget}
                 {isSec ? 's' : exercise.perLegSet ? '/leg' : 'r'}
               </span>
-              <Pencil className="h-2.5 w-2.5" />
+              <Pencil className="h-3 w-3" />
             </button>
           ) : (
             <span className="shrink-0 tabular-nums">
@@ -374,9 +377,9 @@ export function ExerciseCard({
                   })
                 }}
                 aria-label="Decrease target"
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C1C1E] text-white"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1C1C1E] text-white active:bg-[#3A3A3C]"
               >
-                <Minus className="h-3.5 w-3.5" />
+                <Minus className="h-4 w-4" />
               </button>
               <span className="w-9 text-center text-[13px] font-bold text-white tabular-nums">
                 {currentTarget}
@@ -392,9 +395,9 @@ export function ExerciseCard({
                   })
                 }}
                 aria-label="Increase target"
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C1C1E] text-white"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1C1C1E] text-white active:bg-[#3A3A3C]"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-4 w-4" />
               </button>
               {hasCustomTarget && (
                 <button
@@ -404,9 +407,10 @@ export function ExerciseCard({
                     setEditingTarget(false)
                   }}
                   title="Reset to default target"
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C1C1E] text-[#8E8E93] active:text-white"
+                  aria-label="Reset to default target"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1C1C1E] text-[#8E8E93] active:text-white"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  <RotateCcw className="h-4 w-4" />
                 </button>
               )}
             </div>

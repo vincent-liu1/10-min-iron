@@ -12,7 +12,7 @@ import {
   VolumeX,
   Wind,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   EQUIPMENT_SHORT_LABELS,
   formatDialWeight,
@@ -20,12 +20,14 @@ import {
   hasBowflexDialConflict,
   isBowflexEquipment,
 } from '../data/bowflex'
-import {
-  getCoachVideoId,
-  getDemoPosterUrl,
-  getDemoVideoUrl,
-} from '../data/demoVideos'
+import { getDemoPosterUrl, getDemoVideoUrl } from '../data/demoVideos'
 import { getExercise, THURSDAY_ABS_FINISHERS } from '../data/exercises'
+import {
+  formatShortDate,
+  getTrainingWeekDateKeys,
+  getTrainingWeekStart,
+  parseDateKey,
+} from '../data/schedule'
 import type {
   AbsFinisherId,
   AppDataState,
@@ -39,7 +41,7 @@ import type {
   StrengthFormat,
   TrainerTheme,
 } from '../types'
-import { unlockAudio, unlockVoice } from '../utils/audio'
+import { stopVoice, unlockAudio, unlockVoice } from '../utils/audio'
 import { computeExercisePRs, getLastExerciseSummary } from '../utils/overload'
 import { ExerciseAnimation } from './ExerciseAnimation'
 import { ExerciseCard } from './ExerciseCard'
@@ -112,9 +114,28 @@ export function TodayView({
   const [failedMobilityPosterId, setFailedMobilityPosterId] = useState<string | null>(
     null,
   )
+  const [failedBikePreviewId, setFailedBikePreviewId] = useState<string | null>(null)
+  const bikePreviewVideoRef = useRef<HTMLVideoElement | null>(null)
 
   const isCore = dayConfig.kind === 'core'
   const isBikeDay = Boolean(dayConfig.isBikeDay && !isCore)
+  const bikePreviewVideoId =
+    bikeMode === 'hiit' ? 'stationary-bike-sprint' : 'stationary-bike-steady'
+  const showBikePreviewVideo =
+    isBikeDay && failedBikePreviewId !== bikePreviewVideoId
+
+  useEffect(() => {
+    if (!showBikePreviewVideo) return
+    const el = bikePreviewVideoRef.current
+    if (!el) return
+    el.muted = true
+    const playPromise = el.play()
+    if (playPromise) {
+      playPromise.catch(() => {
+        // Autoplay may wait for gesture in low-power mode; poster stays visible
+      })
+    }
+  }, [bikePreviewVideoId, showBikePreviewVideo])
 
   const { customExercises, exerciseRepTargets } = state.settings
   const exerciseA = getExercise(dayConfig.exerciseAId, customExercises, exerciseRepTargets)
@@ -131,8 +152,17 @@ export function TodayView({
   const lastA = getLastExerciseSummary(exerciseA.id, state.sessions)
   const lastB = getLastExerciseSummary(exerciseB.id, state.sessions)
 
+  const selectedDayWeekDateKey = useMemo(() => {
+    if (selectedDay === todayDay) return todayKey
+    const weekStart = getTrainingWeekStart(parseDateKey(todayKey))
+    const weekDays = getTrainingWeekDateKeys(weekStart)
+    return weekDays.find((d) => d.dayOfWeek === selectedDay)?.dateKey ?? todayKey
+  }, [selectedDay, todayDay, todayKey])
+
   const loggedTodayForSlot = state.sessions.find(
-    (s) => s.dateKey === todayKey && s.scheduledDay === selectedDay,
+    (s) =>
+      s.scheduledDay === selectedDay &&
+      (s.dateKey === todayKey || s.dateKey === selectedDayWeekDateKey),
   )
 
   const selectedFinisher = state.settings.defaultAbsFinisher
@@ -183,16 +213,20 @@ export function TodayView({
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>
             {loggedTodayForSlot.sessionKind === 'rest'
-              ? 'Logged as Rest Day today.'
-              : `Logged today (${loggedTodayForSlot.title}).`}
+              ? loggedTodayForSlot.dateKey === todayKey
+                ? 'Logged as Rest Day today.'
+                : `Marked as Rest Day (${formatShortDate(loggedTodayForSlot.dateKey)}).`
+              : loggedTodayForSlot.dateKey === todayKey
+                ? `Logged today (${loggedTodayForSlot.title}).`
+                : `Logged ${formatShortDate(loggedTodayForSlot.dateKey)} (${loggedTodayForSlot.title}).`}
           </span>
         </div>
       )}
     </div>
   )
 
-  const readyCoachVideoId = getCoachVideoId('ready', trainerTheme)
-  const showMobilityPoster = failedMobilityPosterId !== readyCoachVideoId
+  const mobilityPreviewId = 'mobility-thoracic-rotations'
+  const showMobilityPoster = failedMobilityPosterId !== mobilityPreviewId
 
   const studioMobilityCard = onStartMobility ? (
     <div className="ios-card p-3">
@@ -200,9 +234,9 @@ export function TodayView({
         {showMobilityPoster && (
           <div className="aspect-video w-[68px] shrink-0 overflow-hidden rounded-[10px] border border-white/[0.1] bg-[#111113]">
             <img
-              src={getDemoPosterUrl(readyCoachVideoId)}
-              alt="Studio mobility coach preview"
-              onError={() => setFailedMobilityPosterId(readyCoachVideoId)}
+              src={getDemoPosterUrl(mobilityPreviewId)}
+              alt="Studio mobility thoracic stretch preview"
+              onError={() => setFailedMobilityPosterId(mobilityPreviewId)}
               className="h-full w-full object-cover"
             />
           </div>
@@ -217,7 +251,9 @@ export function TodayView({
             </span>
           </div>
           <p className="mt-0.5 truncate text-[11px] text-[#8E8E93]">
-            Guided desk-to-iron prep &amp; post-lift stretch
+            {trainerTheme !== 'wine-burgundy'
+              ? '4 × 30s guided stretches · Wine Burgundy kit'
+              : 'Guided desk-to-iron prep & post-lift stretch'}
           </p>
         </div>
       </div>
@@ -253,7 +289,7 @@ export function TodayView({
   ) : null
 
   return (
-    <div className="safe-x pb-28 md:pb-10">
+    <div className="safe-x pb-32 md:pb-10">
       {/* ==================== THURSDAY BIKE & CORE / REST ==================== */}
       {isBikeDay ? (
         <div className="duo-book-grid">
@@ -301,30 +337,46 @@ export function TodayView({
               </div>
 
               <div className="relative mt-3 aspect-video w-full overflow-hidden rounded-[14px] border border-white/[0.06] bg-[#111113]">
-                <video
-                  key={bikeMode}
-                  src={getDemoVideoUrl(
-                    bikeMode === 'hiit'
-                      ? 'stationary-bike-sprint'
-                      : 'stationary-bike-steady',
-                  )}
-                  poster={getDemoPosterUrl(
-                    bikeMode === 'hiit'
-                      ? 'stationary-bike-sprint'
-                      : 'stationary-bike-steady',
-                  )}
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
-                  preload="metadata"
-                  aria-label={
-                    bikeMode === 'hiit'
-                      ? '10-Min Bike HIIT sprint preview'
-                      : 'Steady Spin preview'
-                  }
-                  className="pointer-events-none h-full w-full object-cover"
-                />
+                {showBikePreviewVideo ? (
+                  <video
+                    key={bikePreviewVideoId}
+                    ref={bikePreviewVideoRef}
+                    src={getDemoVideoUrl(bikePreviewVideoId)}
+                    poster={getDemoPosterUrl(bikePreviewVideoId)}
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    preload="metadata"
+                    onError={() => setFailedBikePreviewId(bikePreviewVideoId)}
+                    aria-label={
+                      bikeMode === 'hiit'
+                        ? '10-Min Bike HIIT sprint preview'
+                        : 'Steady Spin preview'
+                    }
+                    className="pointer-events-none h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#1C1C1E] via-[#121214] to-black px-4 text-center">
+                    <div
+                      className={`flex h-11 w-11 items-center justify-center rounded-full ${
+                        bikeMode === 'hiit'
+                          ? 'bg-[#FF9F0A]/18 text-[#FF9F0A]'
+                          : 'bg-[#64D2FF]/18 text-[#64D2FF]'
+                      }`}
+                    >
+                      <Bike className="h-5 w-5" />
+                    </div>
+                    <div className="font-display mt-2 text-[14px] font-bold text-white">
+                      {bikeMode === 'hiit' ? '10-Min Standing HIIT' : '10-Min Zone 2 Spin'}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[#8E8E93]">
+                      {bikeMode === 'hiit'
+                        ? '6× 20s hard sprints · 40s easy recovery'
+                        : 'Smooth 75–90 RPM conversational cadence'}
+                    </div>
+                  </div>
+                )}
                 <span
                   className={`pointer-events-none absolute top-2 right-2.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold backdrop-blur-md ${
                     bikeMode === 'hiit'
@@ -485,7 +537,11 @@ export function TodayView({
               </div>
 
               {dialChecklistItems.length > 0 ? (
-                <div className="mt-3 grid grid-cols-2 gap-2.5">
+                <div
+                  className={`mt-3 grid gap-2.5 ${
+                    dialChecklistItems.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
+                  }`}
+                >
                   {dialChecklistItems.map(({ slot, ex, weight }) => {
                     const prefix = isBowflexEquipment(ex.equipment)
                       ? getEquipmentDialPrefix(ex.equipment)
@@ -529,13 +585,13 @@ export function TodayView({
                       includeRampUp: !dayDuration.includeRampUp,
                     })
                   }
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                  className={`min-h-8 rounded-full px-3 py-1 text-[12px] font-semibold transition ${
                     dayDuration.includeRampUp
                       ? 'bg-[#64D2FF]/15 text-[#64D2FF]'
                       : 'bg-[#2C2C2E] text-[#8E8E93]'
                   }`}
                 >
-                  {dayDuration.includeRampUp ? '+2:00 Ramp-Up On' : 'Ramp-Up Off'}
+                  {dayDuration.includeRampUp ? '2m Ramp-Up On' : '2m Ramp-Up Off'}
                 </button>
               </div>
 
@@ -625,10 +681,12 @@ export function TodayView({
           {/* Right Pane */}
           <div className="space-y-3.5">
             <ExerciseCard
+              key={`${selectedDay}-A-${exerciseA.id}`}
               slot="A"
               exercise={exerciseA}
               dayKind={dayConfig.kind}
               weight={weightA}
+              muted={muted}
               lastSummary={
                 lastA ? { dateKey: lastA.session.dateKey, summary: lastA.summary } : null
               }
@@ -643,10 +701,12 @@ export function TodayView({
             />
 
             <ExerciseCard
+              key={`${selectedDay}-B-${exerciseB.id}`}
               slot="B"
               exercise={exerciseB}
               dayKind={dayConfig.kind}
               weight={weightB}
+              muted={muted}
               lastSummary={
                 lastB ? { dateKey: lastB.session.dateKey, summary: lastB.summary } : null
               }
@@ -693,10 +753,15 @@ export function TodayView({
                 <button
                   type="button"
                   onClick={() => {
-                    unlockAudio()
+                    if (!muted) {
+                      stopVoice()
+                    } else {
+                      unlockAudio()
+                      unlockVoice()
+                    }
                     onToggleMute()
                   }}
-                  className={`flex h-8 items-center gap-1.5 rounded-full bg-[#2C2C2E] px-3 text-[12px] font-semibold ${
+                  className={`flex h-9 items-center gap-1.5 rounded-full bg-[#2C2C2E] px-3 text-[12px] font-semibold ${
                     muted ? 'text-[#8E8E93]' : 'text-[#30D158]'
                   }`}
                 >
@@ -783,7 +848,7 @@ export function TodayView({
                 unlockVoice()
                 onStartStrengthTimer({
                   durationMinutes: dayDuration.durationMinutes,
-                  includeRampUp: dayDuration.includeRampUp,
+                  includeRampUp: false,
                   format: dayConfig.defaultFormat,
                 })
               }}
@@ -799,36 +864,44 @@ export function TodayView({
           {/* Right Pane: Exercise Cards A & B */}
           <div className="space-y-3.5">
             <ExerciseCard
+              key={`${selectedDay}-A-${exerciseA.id}`}
               slot="A"
               exercise={exerciseA}
               dayKind={dayConfig.kind}
               weight={weightA}
+              muted={muted}
               lastSummary={
                 lastA ? { dateKey: lastA.session.dateKey, summary: lastA.summary } : null
               }
               pr={exercisePRs[exerciseA.id]}
               hasCustomTarget={Boolean(exerciseRepTargets[exerciseA.id])}
+              levelUpSuggestion={state.settings.levelUpSuggestions[exerciseA.id]}
               onSelectWeight={(w) => onSelectWeight(exerciseA.id, w)}
               onStepWeight={(dir) => onStepWeight(exerciseA.id, dir)}
               onOpenSwap={() => onOpenSwap('A')}
+              onDismissLevelUp={() => onDismissLevelUp(exerciseA.id)}
               onUpdateRepTarget={(ov) => onUpdateRepTarget(exerciseA.id, ov)}
             />
 
             <ExerciseCard
+              key={`${selectedDay}-B-${exerciseB.id}`}
               slot="B"
               exercise={exerciseB}
               dayKind={dayConfig.kind}
               weight={weightB}
+              muted={muted}
               lastSummary={
                 lastB ? { dateKey: lastB.session.dateKey, summary: lastB.summary } : null
               }
               pr={exercisePRs[exerciseB.id]}
               hasCustomTarget={Boolean(exerciseRepTargets[exerciseB.id])}
+              levelUpSuggestion={state.settings.levelUpSuggestions[exerciseB.id]}
               showWednesdayAbsQuickSwap={selectedDay === 3}
               onSelectWeight={(w) => onSelectWeight(exerciseB.id, w)}
               onStepWeight={(dir) => onStepWeight(exerciseB.id, dir)}
               onOpenSwap={() => onOpenSwap('B')}
               onQuickSwapExercise={(id) => onQuickSwapExercise('B', id)}
+              onDismissLevelUp={() => onDismissLevelUp(exerciseB.id)}
               onUpdateRepTarget={(ov) => onUpdateRepTarget(exerciseB.id, ov)}
             />
           </div>
@@ -878,7 +951,7 @@ export function TodayView({
                 unlockVoice()
                 onStartStrengthTimer({
                   durationMinutes: dayDuration.durationMinutes,
-                  includeRampUp: dayDuration.includeRampUp,
+                  includeRampUp: false,
                   format: dayConfig.defaultFormat,
                 })
               }}

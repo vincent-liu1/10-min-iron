@@ -180,8 +180,24 @@ export function useAppState() {
 
   const recordSession = useCallback(
     (session: WorkoutSession): ExerciseProgressInsight[] => {
+      const enrichedSession: WorkoutSession = {
+        ...session,
+        exercises: session.exercises.map((ex) => {
+          const def = getExercise(ex.exerciseId, state.settings.customExercises)
+          if (!def.isCustom) return ex
+          return {
+            ...ex,
+            name: ex.name ?? def.name,
+            equipment: ex.equipment ?? def.equipment,
+            category: ex.category ?? def.category,
+            singleDumbbell: ex.singleDumbbell ?? def.singleDumbbell,
+            perLegSet: ex.perLegSet ?? def.perLegSet,
+          }
+        }),
+      }
+
       const insights = evaluateSessionOverload(
-        session,
+        enrichedSession,
         state.sessions,
         state.settings.customExercises,
         state.settings.exerciseRepTargets,
@@ -192,12 +208,12 @@ export function useAppState() {
         const nextSuggestions = { ...prev.settings.levelUpSuggestions }
 
         // Save used weights & apply any Bowflex Level-Up auto-suggestions for next session
-        for (const ex of session.exercises) {
+        for (const ex of enrichedSession.exercises) {
           if (ex.weight !== undefined) {
             nextWeights[ex.exerciseId] = ex.weight
-            // If user completed a session at or above a pending suggestion, clear old suggestion
+            // Only clear pending suggestion when working reps were actually logged at/above suggested weight
             const pending = nextSuggestions[ex.exerciseId]
-            if (pending && ex.weight >= pending.suggestedWeight) {
+            if (pending && ex.totalValue > 0 && ex.weight >= pending.suggestedWeight) {
               delete nextSuggestions[ex.exerciseId]
             }
           }
@@ -214,7 +230,7 @@ export function useAppState() {
 
         return {
           ...prev,
-          sessions: [session, ...prev.sessions],
+          sessions: [enrichedSession, ...prev.sessions],
           settings: {
             ...prev.settings,
             exerciseWeights: nextWeights,
@@ -230,9 +246,25 @@ export function useAppState() {
 
   const updateSession = useCallback(
     (updated: WorkoutSession): ExerciseProgressInsight[] => {
-      const priorSessions = state.sessions.filter((s) => s.id !== updated.id)
+      const enriched: WorkoutSession = {
+        ...updated,
+        exercises: updated.exercises.map((ex) => {
+          const def = getExercise(ex.exerciseId, state.settings.customExercises)
+          if (!def.isCustom) return ex
+          return {
+            ...ex,
+            name: ex.name ?? def.name,
+            equipment: ex.equipment ?? def.equipment,
+            category: ex.category ?? def.category,
+            singleDumbbell: ex.singleDumbbell ?? def.singleDumbbell,
+            perLegSet: ex.perLegSet ?? def.perLegSet,
+          }
+        }),
+      }
+
+      const priorSessions = state.sessions.filter((s) => s.id !== enriched.id)
       const insights = evaluateSessionOverload(
-        updated,
+        enriched,
         priorSessions,
         state.settings.customExercises,
         state.settings.exerciseRepTargets,
@@ -242,12 +274,12 @@ export function useAppState() {
         const nextWeights = { ...prev.settings.exerciseWeights }
         const nextSuggestions = { ...prev.settings.levelUpSuggestions }
 
-        for (const ex of updated.exercises) {
+        for (const ex of enriched.exercises) {
           if (ex.weight !== undefined) {
             nextWeights[ex.exerciseId] = ex.weight
           }
           // Clear previous suggestion from this session before re-applying
-          if (nextSuggestions[ex.exerciseId]?.createdAt === updated.completedAt) {
+          if (nextSuggestions[ex.exerciseId]?.createdAt === enriched.completedAt) {
             delete nextSuggestions[ex.exerciseId]
           }
         }
@@ -263,7 +295,7 @@ export function useAppState() {
 
         return {
           ...prev,
-          sessions: prev.sessions.map((s) => (s.id === updated.id ? updated : s)),
+          sessions: prev.sessions.map((s) => (s.id === enriched.id ? enriched : s)),
           settings: {
             ...prev.settings,
             exerciseWeights: nextWeights,
@@ -278,10 +310,25 @@ export function useAppState() {
   )
 
   const deleteSession = useCallback((sessionId: string) => {
-    setState((prev) => ({
-      ...prev,
-      sessions: prev.sessions.filter((s) => s.id !== sessionId),
-    }))
+    setState((prev) => {
+      const target = prev.sessions.find((s) => s.id === sessionId)
+      const nextSuggestions = { ...prev.settings.levelUpSuggestions }
+      if (target) {
+        for (const [exId, suggestion] of Object.entries(nextSuggestions)) {
+          if (suggestion.createdAt === target.completedAt) {
+            delete nextSuggestions[exId]
+          }
+        }
+      }
+      return {
+        ...prev,
+        sessions: prev.sessions.filter((s) => s.id !== sessionId),
+        settings: {
+          ...prev.settings,
+          levelUpSuggestions: nextSuggestions,
+        },
+      }
+    })
   }, [])
 
   const dismissLevelUpSuggestion = useCallback((exerciseId: string) => {
@@ -342,16 +389,26 @@ export function useAppState() {
   }, [])
 
   const setDayKind = useCallback((dayOfWeek: DayOfWeek, kind: DayKind) => {
-    setState((prev) => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        dayKinds: {
-          ...prev.settings.dayKinds,
-          [dayOfWeek]: kind,
+    setState((prev) => {
+      if (kind === 'optional') {
+        const coreCount = Object.values(prev.settings.dayKinds).filter(
+          (k) => k === 'core',
+        ).length
+        if (coreCount <= 1 && prev.settings.dayKinds[dayOfWeek] === 'core') {
+          return prev
+        }
+      }
+      return {
+        ...prev,
+        settings: {
+          ...prev.settings,
+          dayKinds: {
+            ...prev.settings.dayKinds,
+            [dayOfWeek]: kind,
+          },
         },
-      },
-    }))
+      }
+    })
   }, [])
 
   const resetScheduleDefaults = useCallback(() => {
@@ -411,26 +468,49 @@ export function useAppState() {
   const saveCustomExercise = useCallback((exercise: ExerciseDefinition) => {
     const normalized: ExerciseDefinition = {
       ...exercise,
+      levelUpRepTarget:
+        exercise.trackingUnit === 'seconds' ? undefined : exercise.levelUpRepTarget,
       isCustom: true,
     }
     setState((prev) => {
-      const exists = prev.settings.customExercises.some((e) => e.id === normalized.id)
-      const nextList = exists
+      const existing = prev.settings.customExercises.find((e) => e.id === normalized.id)
+      const nextList = existing
         ? prev.settings.customExercises.map((e) => (e.id === normalized.id ? normalized : e))
         : [normalized, ...prev.settings.customExercises]
       const nextWeights = { ...prev.settings.exerciseWeights }
+      const nextSuggestions = { ...prev.settings.levelUpSuggestions }
+      const nextTargets = { ...prev.settings.exerciseRepTargets }
+
       if (isBowflexEquipment(normalized.equipment) && normalized.defaultWeight !== undefined) {
-        nextWeights[normalized.id] = snapToBowflexWeight(
-          normalized.equipment,
-          nextWeights[normalized.id] ?? normalized.defaultWeight,
-        )
+        const equipmentChanged = existing && existing.equipment !== normalized.equipment
+        const defaultWeightChanged =
+          existing && existing.defaultWeight !== normalized.defaultWeight
+        const baseWeight =
+          !existing || equipmentChanged || defaultWeightChanged
+            ? normalized.defaultWeight
+            : (nextWeights[normalized.id] ?? normalized.defaultWeight)
+        nextWeights[normalized.id] = snapToBowflexWeight(normalized.equipment, baseWeight)
+        if (equipmentChanged) {
+          delete nextSuggestions[normalized.id]
+        }
+      } else {
+        delete nextWeights[normalized.id]
+        delete nextSuggestions[normalized.id]
       }
+
+      // Clear stale inline rep-target override when user edits targets directly in CustomExerciseModal
+      if (existing) {
+        delete nextTargets[normalized.id]
+      }
+
       return {
         ...prev,
         settings: {
           ...prev.settings,
           customExercises: nextList,
           exerciseWeights: nextWeights,
+          levelUpSuggestions: nextSuggestions,
+          exerciseRepTargets: nextTargets,
         },
       }
     })
@@ -438,7 +518,33 @@ export function useAppState() {
 
   const deleteCustomExercise = useCallback((exerciseId: string) => {
     setState((prev) => {
+      const deletedDef = prev.settings.customExercises.find((e) => e.id === exerciseId)
       const nextCustomEx = prev.settings.customExercises.filter((e) => e.id !== exerciseId)
+
+      // Snapshot deleted custom exercise metadata onto historical sessions so PRs/charts/CSV never break
+      const nextSessions = deletedDef
+        ? prev.sessions.map((session) => {
+            if (!session.exercises.some((ex) => ex.exerciseId === exerciseId)) {
+              return session
+            }
+            return {
+              ...session,
+              exercises: session.exercises.map((ex) =>
+                ex.exerciseId === exerciseId
+                  ? {
+                      ...ex,
+                      name: ex.name ?? deletedDef.name,
+                      equipment: ex.equipment ?? deletedDef.equipment,
+                      category: ex.category ?? deletedDef.category,
+                      singleDumbbell: ex.singleDumbbell ?? deletedDef.singleDumbbell,
+                      perLegSet: ex.perLegSet ?? deletedDef.perLegSet,
+                    }
+                  : ex,
+              ),
+            }
+          })
+        : prev.sessions
+
       const nextDayEx = { ...prev.settings.customDayExercises }
       for (const key of Object.keys(nextDayEx)) {
         const dow = Number(key) as DayOfWeek
@@ -446,21 +552,41 @@ export function useAppState() {
         if (!entry) continue
         const base = DEFAULT_SCHEDULE[dow]
         if (entry.exerciseAId === exerciseId || entry.exerciseBId === exerciseId) {
-          nextDayEx[dow] = {
-            exerciseAId: entry.exerciseAId === exerciseId ? base.exerciseAId : entry.exerciseAId,
-            exerciseBId: entry.exerciseBId === exerciseId ? base.exerciseBId : entry.exerciseBId,
+          let nextA = entry.exerciseAId === exerciseId ? base.exerciseAId : entry.exerciseAId
+          let nextB = entry.exerciseBId === exerciseId ? base.exerciseBId : entry.exerciseBId
+          // Prevent duplicate slot assignment when paired slot already holds default
+          if (nextA === nextB) {
+            if (entry.exerciseAId === exerciseId) {
+              nextA = nextB === base.exerciseAId ? base.exerciseBId : base.exerciseAId
+            } else {
+              nextB = nextA === base.exerciseBId ? base.exerciseAId : base.exerciseBId
+            }
+          }
+          if (nextA === base.exerciseAId && nextB === base.exerciseBId) {
+            delete nextDayEx[dow]
+          } else {
+            nextDayEx[dow] = { exerciseAId: nextA, exerciseBId: nextB }
           }
         }
       }
+
       const nextTargets = { ...prev.settings.exerciseRepTargets }
       delete nextTargets[exerciseId]
+      const nextWeights = { ...prev.settings.exerciseWeights }
+      delete nextWeights[exerciseId]
+      const nextSuggestions = { ...prev.settings.levelUpSuggestions }
+      delete nextSuggestions[exerciseId]
+
       return {
         ...prev,
+        sessions: nextSessions,
         settings: {
           ...prev.settings,
           customExercises: nextCustomEx,
           customDayExercises: nextDayEx,
           exerciseRepTargets: nextTargets,
+          exerciseWeights: nextWeights,
+          levelUpSuggestions: nextSuggestions,
         },
       }
     })
@@ -566,6 +692,17 @@ export function useAppState() {
     }))
   }, [])
 
+  const setReminderTime = useCallback((reminderTime: string) => {
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(reminderTime)) return
+    setState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        reminderTime,
+      },
+    }))
+  }, [])
+
   const logRestDay = useCallback((dayOfWeek: DayOfWeek, dateKey = toDateKey(new Date())) => {
     const base = DEFAULT_SCHEDULE[dayOfWeek]
     const restSession: WorkoutSession = {
@@ -626,6 +763,7 @@ export function useAppState() {
     setAutoRestOnLog,
     setDefaultAbsFinisher,
     setTrainerTheme,
+    setReminderTime,
     logRestDay,
     importState,
     resetAllData,

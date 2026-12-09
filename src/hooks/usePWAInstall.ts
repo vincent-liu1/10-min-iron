@@ -42,7 +42,10 @@ export function usePWAInstall(): PWAInstallState {
   )
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null)
-  const [offlineReady, setOfflineReady] = useState<boolean>(false)
+  const [offlineReady, setOfflineReady] = useState<boolean>(() => {
+    if (typeof navigator === 'undefined') return false
+    return Boolean('serviceWorker' in navigator && navigator.serviceWorker.controller)
+  })
 
   useEffect(() => {
     let cleanupSW: (() => void) | undefined
@@ -110,12 +113,15 @@ export function usePWAInstall(): PWAInstallState {
 
   const triggerInstall = useCallback(async () => {
     if (!deferredPrompt) return 'unavailable' as const
-    await deferredPrompt.prompt()
-    const choice = await deferredPrompt.userChoice
-    if (choice.outcome === 'accepted') {
-      setDeferredPrompt(null)
+    const promptEvent = deferredPrompt
+    setDeferredPrompt(null)
+    try {
+      await promptEvent.prompt()
+      const choice = await promptEvent.userChoice
+      return choice.outcome
+    } catch {
+      return 'dismissed' as const
     }
-    return choice.outcome
   }, [deferredPrompt])
 
   return {

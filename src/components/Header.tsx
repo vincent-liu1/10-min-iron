@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { unlockAudio } from '../utils/audio'
+import { stopVoice, unlockAudio, unlockVoice } from '../utils/audio'
 import type { StreakStats } from '../utils/overload'
 
 export type NavTab = 'today' | 'history' | 'settings'
@@ -135,6 +135,7 @@ export function Header({
               onClick={() => {
                 setMenuOpen(false)
                 unlockAudio()
+                unlockVoice()
                 onQuickLaunchBike()
               }}
               aria-label="Quick launch Stationary Bike"
@@ -147,7 +148,12 @@ export function Header({
             <button
               type="button"
               onClick={() => {
-                unlockAudio()
+                if (!muted) {
+                  stopVoice()
+                } else {
+                  unlockAudio()
+                  unlockVoice()
+                }
                 onToggleMute()
               }}
               aria-label={muted ? 'Unmute timer audio' : 'Mute timer audio'}
@@ -185,7 +191,7 @@ export function Header({
           {menuOpen && (
             <div
               role="menu"
-              className="animate-menu-in absolute top-[calc(100%+0.5rem)] right-4 z-50 w-64 overflow-hidden rounded-[20px] border border-white/[0.12] bg-[#1C1C1E]/95 shadow-2xl shadow-black/70 backdrop-blur-2xl"
+              className="animate-menu-in absolute top-[calc(100%+0.5rem)] right-[max(1rem,env(safe-area-inset-right))] z-50 w-64 overflow-hidden rounded-[20px] border border-white/[0.12] bg-[#1C1C1E]/95 shadow-2xl shadow-black/70 backdrop-blur-2xl"
             >
               <div className="divide-y divide-white/[0.08]">
                 {NAV_ITEMS.map(({ id, label, subtitle, icon: Icon }) => {

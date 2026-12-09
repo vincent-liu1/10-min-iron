@@ -3,6 +3,7 @@ import {
   BatteryCharging,
   Check,
   Flame,
+  Minus,
   Plus,
   Share2,
   ShieldCheck,
@@ -10,16 +11,24 @@ import {
   Trash2,
   TrendingUp,
   Wind,
+  X,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
-import { formatDialWeight, isBowflexEquipment } from '../data/bowflex'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  formatDialWeight,
+  getIncrements,
+  isAtMaxBowflexWeight,
+  isAtMinBowflexWeight,
+  isBowflexEquipment,
+  stepBowflexWeight,
+} from '../data/bowflex'
 import {
   getCoachVideoId,
   getDemoPosterUrl,
   getDemoVideoUrl,
 } from '../data/demoVideos'
-import { getExercise } from '../data/exercises'
 import { formatDuration } from '../data/schedule'
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
 import type {
   ExerciseDefinition,
   SessionFeel,
@@ -27,7 +36,11 @@ import type {
   WorkoutSession,
 } from '../types'
 import { unlockAudio, unlockVoice } from '../utils/audio'
-import type { ExerciseProgressInsight, StreakStats } from '../utils/overload'
+import {
+  resolveExerciseForSummary,
+  type ExerciseProgressInsight,
+  type StreakStats,
+} from '../utils/overload'
 import { shareWorkoutCard } from '../utils/shareCard'
 
 const FEEL_OPTIONS: readonly {
@@ -80,9 +93,12 @@ export function PostWorkoutSummary({
   onUpdateSession,
   onClose,
 }: PostWorkoutSummaryProps) {
+  useBodyScrollLock(true)
+
   const isCore = session.sessionKind === 'core'
   const isRest = session.sessionKind === 'rest'
   const { currentWeek, weeklyStreak } = streakStats
+  const [notesDraft, setNotesDraft] = useState<string>(session.notes ?? '')
   const [shareState, setShareState] = useState<
     'idle' | 'sharing' | 'shared' | 'downloaded'
   >('idle')
@@ -92,6 +108,32 @@ export function PostWorkoutSummary({
 
   const victoryVideoId = getCoachVideoId('victory', trainerTheme)
   const showVictoryVideo = !isRest && failedVictoryVideoId !== victoryVideoId
+
+  const commitNotes = useCallback((): WorkoutSession => {
+    const normalized = notesDraft.trim() || undefined
+    if (normalized !== session.notes) {
+      const updated: WorkoutSession = { ...session, notes: normalized }
+      onUpdateSession(updated)
+      return updated
+    }
+    return session
+  }, [notesDraft, session, onUpdateSession])
+
+  const handleDone = useCallback(() => {
+    commitNotes()
+    onClose()
+  }, [commitNotes, onClose])
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        handleDone()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [handleDone])
 
   useEffect(() => {
     if (!showVictoryVideo) return
@@ -114,12 +156,18 @@ export function PostWorkoutSummary({
     }
   }, [])
 
+  const withDraftNotes = (updated: WorkoutSession): WorkoutSession => ({
+    ...updated,
+    notes: notesDraft.trim() || undefined,
+  })
+
   const handleShareCard = async () => {
     if (shareState === 'sharing') return
+    const latestSession = commitNotes()
     setShareState('sharing')
     try {
       const outcome = await shareWorkoutCard({
-        session,
+        session: latestSession,
         insights,
         streakStats,
         customExercises,
@@ -131,7 +179,11 @@ export function PostWorkoutSummary({
       shareTimerRef.current = window.setTimeout(() => {
         setShareState('idle')
       }, 2400)
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setShareState('idle')
+        return
+      }
       setShareState('idle')
     }
   }
@@ -139,10 +191,31 @@ export function PostWorkoutSummary({
   const ringStroke = isCore ? '#30D158' : '#64D2FF'
   const activeFeelMeta = FEEL_OPTIONS.find((opt) => opt.id === session.feel)
 
-  const handleAddQuickSet = (exerciseId: string) => {
-    const def = getExercise(exerciseId, customExercises)
+  const handleStepWeight = (exerciseId: string, delta: -1 | 1) => {
+    let changed = false
     const nextExercises = session.exercises.map((ex) => {
       if (ex.exerciseId !== exerciseId) return ex
+      const def = resolveExerciseForSummary(ex, customExercises)
+      if (!isBowflexEquipment(def.equipment)) return ex
+      const current =
+        ex.weight ?? def.defaultWeight ?? getIncrements(def.equipment)[0]
+      const nextWeight = stepBowflexWeight(def.equipment, current, delta)
+      if (nextWeight === ex.weight) return ex
+      changed = true
+      return {
+        ...ex,
+        weight: nextWeight,
+      }
+    })
+    if (changed) {
+      onUpdateSession(withDraftNotes({ ...session, exercises: nextExercises }))
+    }
+  }
+
+  const handleAddQuickSet = (exerciseId: string) => {
+    const nextExercises = session.exercises.map((ex) => {
+      if (ex.exerciseId !== exerciseId) return ex
+      const def = resolveExerciseForSummary(ex, customExercises)
       const val =
         ex.sets.length > 0 ? ex.sets[ex.sets.length - 1] : def.defaultRepsPerSet
       const nextSets = [...ex.sets, val]
@@ -152,7 +225,7 @@ export function PostWorkoutSummary({
         totalValue: nextSets.reduce((a, b) => a + b, 0),
       }
     })
-    onUpdateSession({ ...session, exercises: nextExercises })
+    onUpdateSession(withDraftNotes({ ...session, exercises: nextExercises }))
   }
 
   const handleAdjustSet = (exerciseId: string, setIndex: number, delta: number) => {
@@ -167,7 +240,7 @@ export function PostWorkoutSummary({
         totalValue: nextSets.reduce((a, b) => a + b, 0),
       }
     })
-    onUpdateSession({ ...session, exercises: nextExercises })
+    onUpdateSession(withDraftNotes({ ...session, exercises: nextExercises }))
   }
 
   const handleRemoveSet = (exerciseId: string, setIndex: number) => {
@@ -180,235 +253,210 @@ export function PostWorkoutSummary({
         totalValue: nextSets.reduce((a, b) => a + b, 0),
       }
     })
-    onUpdateSession({ ...session, exercises: nextExercises })
+    onUpdateSession(withDraftNotes({ ...session, exercises: nextExercises }))
   }
 
+  const completionRing = (sizeClass: string, iconClass: string) => (
+    <div className={`relative flex shrink-0 items-center justify-center ${sizeClass}`}>
+      <svg
+        viewBox="0 0 68 68"
+        className="absolute inset-0 h-full w-full -rotate-90"
+        aria-hidden="true"
+      >
+        <defs>
+          <filter
+            id="summary-ring-glow"
+            x="-30%"
+            y="-30%"
+            width="160%"
+            height="160%"
+          >
+            <feDropShadow
+              dx="0"
+              dy="0"
+              stdDeviation="2.5"
+              floodColor={ringStroke}
+              floodOpacity="0.55"
+            />
+          </filter>
+        </defs>
+        <circle
+          cx="34"
+          cy="34"
+          r={RING_RADIUS}
+          fill={isCore ? 'rgba(48, 209, 88, 0.16)' : 'rgba(100, 210, 255, 0.16)'}
+          stroke="rgba(255, 255, 255, 0.14)"
+          strokeWidth="4.5"
+        />
+        <circle
+          cx="34"
+          cy="34"
+          r={RING_RADIUS}
+          fill="none"
+          stroke={ringStroke}
+          strokeWidth="4.5"
+          strokeLinecap="round"
+          strokeDasharray={RING_CIRCUMFERENCE}
+          strokeDashoffset={RING_CIRCUMFERENCE}
+          filter="url(#summary-ring-glow)"
+        >
+          <animate
+            attributeName="stroke-dashoffset"
+            from={RING_CIRCUMFERENCE}
+            to="0"
+            dur="0.68s"
+            fill="freeze"
+            calcMode="spline"
+            keySplines="0.22 1 0.36 1"
+          />
+        </circle>
+      </svg>
+      <Check
+        className={`relative stroke-[2.8] ${iconClass} ${
+          isCore ? 'text-[#30D158]' : 'text-[#64D2FF]'
+        }`}
+      />
+    </div>
+  )
+
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-md md:items-center md:p-4">
-      <div className="animate-sheet-up flex max-h-[92vh] w-full max-w-[500px] flex-col overflow-hidden rounded-t-[28px] border border-white/[0.1] bg-[#141416] shadow-2xl md:max-w-2xl md:rounded-[28px]">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={isRest ? 'Rest Day Logged' : 'Workout Complete'}
+      onClick={handleDone}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-md md:items-center md:p-4"
+    >
+      <div
+        onClick={(event) => event.stopPropagation()}
+        className="animate-sheet-up flex max-h-[92vh] w-full max-w-[500px] flex-col overflow-hidden rounded-t-[28px] border border-white/[0.1] bg-[#141416] shadow-2xl md:max-w-[740px] md:rounded-[28px]"
+      >
         {/* iOS Drag Handle */}
         <div className="flex justify-center pt-2.5 md:hidden">
           <div className="h-1 w-10 rounded-full bg-white/20" />
         </div>
 
-        {/* Clean Apple Fitness Completion Header */}
-        {showVictoryVideo ? (
-          <div className="border-b border-white/[0.08] px-4 pt-3 pb-3.5 md:px-5 md:pt-4 md:pb-4">
-            <div className="flex items-center justify-between gap-3 md:gap-4">
-              <div className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                <div className="relative flex h-[54px] w-[54px] shrink-0 items-center justify-center md:h-[62px] md:w-[62px]">
-                  <svg
-                    viewBox="0 0 68 68"
-                    className="absolute inset-0 h-full w-full -rotate-90"
-                    aria-hidden="true"
-                  >
-                    <defs>
-                      <filter
-                        id="summary-ring-glow"
-                        x="-30%"
-                        y="-30%"
-                        width="160%"
-                        height="160%"
-                      >
-                        <feDropShadow
-                          dx="0"
-                          dy="0"
-                          stdDeviation="2.5"
-                          floodColor={ringStroke}
-                          floodOpacity="0.45"
-                        />
-                      </filter>
-                    </defs>
-                    <circle
-                      cx="34"
-                      cy="34"
-                      r={RING_RADIUS}
-                      fill={
-                        isCore
-                          ? 'rgba(48, 209, 88, 0.12)'
-                          : 'rgba(100, 210, 255, 0.12)'
-                      }
-                      stroke="rgba(255, 255, 255, 0.1)"
-                      strokeWidth="4.5"
-                    />
-                    <circle
-                      cx="34"
-                      cy="34"
-                      r={RING_RADIUS}
-                      fill="none"
-                      stroke={ringStroke}
-                      strokeWidth="4.5"
-                      strokeLinecap="round"
-                      strokeDasharray={RING_CIRCUMFERENCE}
-                      strokeDashoffset={RING_CIRCUMFERENCE}
-                      filter="url(#summary-ring-glow)"
-                    >
-                      <animate
-                        attributeName="stroke-dashoffset"
-                        from={RING_CIRCUMFERENCE}
-                        to="0"
-                        dur="0.68s"
-                        fill="freeze"
-                        calcMode="spline"
-                        keySplines="0.22 1 0.36 1"
-                      />
-                    </circle>
-                  </svg>
-                  <Check
-                    className={`relative h-6 w-6 stroke-[2.8] md:h-7 md:w-7 ${
-                      isCore ? 'text-[#30D158]' : 'text-[#64D2FF]'
-                    }`}
-                  />
-                </div>
-
-                <div className="min-w-0">
-                  <h2 className="font-display text-[20px] font-bold leading-tight tracking-tight text-white md:text-[23px]">
-                    Workout Complete
-                  </h2>
-                  <p className="mt-0.5 truncate text-[12px] text-[#8E8E93] md:text-[13px]">
-                    {session.title}
-                    {session.durationSeconds > 0
-                      ? ` · ${formatDuration(session.durationSeconds)}`
-                      : ''}
-                  </p>
-                </div>
-              </div>
-
-              <div className="relative aspect-video w-[136px] shrink-0 overflow-hidden rounded-2xl border border-[#30D158]/35 bg-[#111113] ring-1 ring-[#FF9F0A]/20 shadow-[0_0_24px_rgba(48,209,88,0.16)] sm:w-[168px] md:w-[208px]">
-                <video
-                  key={victoryVideoId}
-                  ref={victoryVideoRef}
-                  src={getDemoVideoUrl(victoryVideoId)}
-                  poster={getDemoPosterUrl(victoryVideoId)}
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
-                  preload="auto"
-                  aria-label="Studio coach victory celebration"
-                  onError={() => setFailedVictoryVideoId(victoryVideoId)}
-                  className="pointer-events-none h-full w-full object-cover"
-                />
-                <span className="pointer-events-none absolute right-1.5 bottom-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-[#FF9F0A]/35 bg-black/55 text-[#FF9F0A] backdrop-blur-md">
-                  <Sparkles className="h-3 w-3" />
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-2.5 flex flex-wrap items-center gap-2 md:mt-3">
-              <span
-                className={`rounded-full px-3 py-1 text-[12px] font-semibold tabular-nums ${
-                  currentWeek.wonWeek
-                    ? 'bg-[#30D158]/18 text-[#30D158]'
-                    : 'bg-[#FF9F0A]/18 text-[#FF9F0A]'
-                }`}
-              >
-                {currentWeek.coreCount}/{currentWeek.coreTarget} Core Days
-                {currentWeek.wonWeek ? ' · Week Complete' : ''}
-              </span>
-              {weeklyStreak > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#1C1C1E] px-3 py-1 text-[12px] font-semibold text-[#FF9F0A] tabular-nums">
-                  <Flame className="h-3.5 w-3.5 fill-[#FF9F0A]" />
-                  {weeklyStreak}w Streak
-                </span>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="border-b border-white/[0.08] px-5 pt-4 pb-5 text-center">
-            <div className="relative mx-auto flex h-[68px] w-[68px] items-center justify-center">
-              <svg
-                viewBox="0 0 68 68"
-                className="absolute inset-0 h-full w-full -rotate-90"
-                aria-hidden="true"
-              >
-                <defs>
-                  <filter
-                    id="summary-ring-glow"
-                    x="-30%"
-                    y="-30%"
-                    width="160%"
-                    height="160%"
-                  >
-                    <feDropShadow
-                      dx="0"
-                      dy="0"
-                      stdDeviation="2.5"
-                      floodColor={ringStroke}
-                      floodOpacity="0.45"
-                    />
-                  </filter>
-                </defs>
-                <circle
-                  cx="34"
-                  cy="34"
-                  r={RING_RADIUS}
-                  fill={isCore ? 'rgba(48, 209, 88, 0.12)' : 'rgba(100, 210, 255, 0.12)'}
-                  stroke="rgba(255, 255, 255, 0.1)"
-                  strokeWidth="4.5"
-                />
-                <circle
-                  cx="34"
-                  cy="34"
-                  r={RING_RADIUS}
-                  fill="none"
-                  stroke={ringStroke}
-                  strokeWidth="4.5"
-                  strokeLinecap="round"
-                  strokeDasharray={RING_CIRCUMFERENCE}
-                  strokeDashoffset={RING_CIRCUMFERENCE}
-                  filter="url(#summary-ring-glow)"
-                >
-                  <animate
-                    attributeName="stroke-dashoffset"
-                    from={RING_CIRCUMFERENCE}
-                    to="0"
-                    dur="0.68s"
-                    fill="freeze"
-                    calcMode="spline"
-                    keySplines="0.22 1 0.36 1"
-                  />
-                </circle>
-              </svg>
-              <Check
-                className={`relative h-7 w-7 stroke-[2.8] ${
-                  isCore ? 'text-[#30D158]' : 'text-[#64D2FF]'
-                }`}
+        {/* Scrollable Hero Showcase, Insights & Set Review */}
+        <div className="flex-1 space-y-4 overflow-y-auto px-4 pt-3 pb-4 md:px-5 md:pt-4">
+          {/* Full-Width Cinematic Victory Spotlight Stage */}
+          {showVictoryVideo ? (
+            <div className="relative aspect-video max-h-[230px] w-full overflow-hidden rounded-2xl border border-[#30D158]/35 bg-[#111113] ring-1 ring-[#FF9F0A]/20 shadow-[0_14px_38px_rgba(48,209,88,0.16)] md:max-h-[300px]">
+              <video
+                key={victoryVideoId}
+                ref={victoryVideoRef}
+                src={getDemoVideoUrl(victoryVideoId)}
+                poster={getDemoPosterUrl(victoryVideoId)}
+                autoPlay
+                loop
+                muted
+                playsInline
+                preload="auto"
+                aria-label="Studio coach victory celebration"
+                onError={() => setFailedVictoryVideoId(victoryVideoId)}
+                className="pointer-events-none h-full w-full object-cover object-top"
               />
-            </div>
-            <h2 className="font-display mt-3 text-[24px] font-bold tracking-tight text-white">
-              {isRest ? 'Rest Day Logged' : 'Workout Complete'}
-            </h2>
-            <p className="mt-0.5 text-[14px] text-[#8E8E93]">
-              {session.title}
-              {session.durationSeconds > 0
-                ? ` · ${formatDuration(session.durationSeconds)}`
-                : ''}
-            </p>
 
-            <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2">
-              <span
-                className={`rounded-full px-3 py-1 text-[12px] font-semibold tabular-nums ${
-                  currentWeek.wonWeek
-                    ? 'bg-[#30D158]/18 text-[#30D158]'
-                    : 'bg-[#FF9F0A]/18 text-[#FF9F0A]'
-                }`}
+              {/* Bottom Gradient Scrim for Crisp Bottom-Left Overlay */}
+              <div
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 via-45% to-transparent"
+                aria-hidden="true"
+              />
+
+              {/* Subtle Top-Right Dismiss Button */}
+              <button
+                type="button"
+                onClick={handleDone}
+                aria-label="Close workout summary"
+                className="absolute top-2.5 right-2.5 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/50 text-white/80 backdrop-blur-md transition active:bg-black/75 active:text-white"
               >
-                {currentWeek.coreCount}/{currentWeek.coreTarget} Core Days
-                {currentWeek.wonWeek ? ' · Week Complete' : ''}
-              </span>
-              {weeklyStreak > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#1C1C1E] px-3 py-1 text-[12px] font-semibold text-[#FF9F0A] tabular-nums">
-                  <Flame className="h-3.5 w-3.5 fill-[#FF9F0A]" />
-                  {weeklyStreak}w Streak
-                </span>
-              )}
-            </div>
-          </div>
-        )}
+                <X className="h-4 w-4" />
+              </button>
 
-        {/* Scrollable Insights & Set Review */}
-        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+              {/* Bottom-Left Overlay: Completion Ring, Title, Subtitle & Streak Badges */}
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 p-3.5 md:p-4">
+                <div className="flex items-end gap-3 md:gap-3.5">
+                  {completionRing(
+                    'h-[50px] w-[50px] md:h-[58px] md:w-[58px]',
+                    'h-5 w-5 md:h-6 md:w-6',
+                  )}
+
+                  <div className="min-w-0 flex-1 text-left">
+                    <h2 className="font-display text-[21px] font-bold leading-tight tracking-tight text-white drop-shadow-[0_1px_10px_rgba(0,0,0,0.65)] md:text-[25px]">
+                      Workout Complete
+                    </h2>
+                    <p className="mt-0.5 truncate text-[12px] font-medium text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.65)] md:text-[13px]">
+                      {session.title}
+                      {session.durationSeconds > 0
+                        ? ` · ${formatDuration(session.durationSeconds)}`
+                        : ''}
+                    </p>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums backdrop-blur-md ${
+                          currentWeek.wonWeek
+                            ? 'border-[#30D158]/35 bg-[#30D158]/22 text-[#30D158]'
+                            : 'border-[#FF9F0A]/35 bg-[#FF9F0A]/22 text-[#FF9F0A]'
+                        }`}
+                      >
+                        {currentWeek.coreCount}/{currentWeek.coreTarget} Core Days
+                        {currentWeek.wonWeek ? ' · Week Complete' : ''}
+                      </span>
+                      {weeklyStreak > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#FF9F0A]/30 bg-black/55 px-2.5 py-0.5 text-[11px] font-semibold text-[#FF9F0A] tabular-nums backdrop-blur-md">
+                          <Flame className="h-3 w-3 fill-[#FF9F0A]" />
+                          {weeklyStreak}w Streak
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="relative rounded-2xl border border-white/[0.08] bg-[#1A1A1E] px-5 pt-5 pb-5 text-center">
+              <button
+                type="button"
+                onClick={handleDone}
+                aria-label="Close workout summary"
+                className="absolute top-3 right-3 flex h-8 w-8 items-center justify-center rounded-full bg-[#2C2C2E] text-[#8E8E93] transition active:bg-[#3A3A3C] active:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+
+              <div className="mx-auto flex justify-center">
+                {completionRing('h-[68px] w-[68px]', 'h-7 w-7')}
+              </div>
+              <h2 className="font-display mt-3 text-[24px] font-bold tracking-tight text-white">
+                {isRest ? 'Rest Day Logged' : 'Workout Complete'}
+              </h2>
+              <p className="mt-0.5 text-[14px] text-[#8E8E93]">
+                {session.title}
+                {session.durationSeconds > 0
+                  ? ` · ${formatDuration(session.durationSeconds)}`
+                  : ''}
+              </p>
+
+              <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2">
+                <span
+                  className={`rounded-full px-3 py-1 text-[12px] font-semibold tabular-nums ${
+                    currentWeek.wonWeek
+                      ? 'bg-[#30D158]/18 text-[#30D158]'
+                      : 'bg-[#FF9F0A]/18 text-[#FF9F0A]'
+                  }`}
+                >
+                  {currentWeek.coreCount}/{currentWeek.coreTarget} Core Days
+                  {currentWeek.wonWeek ? ' · Week Complete' : ''}
+                </span>
+                {weeklyStreak > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#2C2C2E] px-3 py-1 text-[12px] font-semibold text-[#FF9F0A] tabular-nums">
+                    <Flame className="h-3.5 w-3.5 fill-[#FF9F0A]" />
+                    {weeklyStreak}w Streak
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
           {insights.length > 0 && (
             <div className="space-y-2.5">
               {insights.map((insight) => {
@@ -520,30 +568,77 @@ export function PostWorkoutSummary({
                 Working Sets
               </div>
               {session.exercises.map((exSummary) => {
-                const def = getExercise(exSummary.exerciseId, customExercises)
+                const def = resolveExerciseForSummary(exSummary, customExercises)
                 const isSeconds = def.trackingUnit === 'seconds'
                 const step = isSeconds ? 5 : 1
+                const bowflexEquip = isBowflexEquipment(def.equipment)
+                  ? def.equipment
+                  : null
+                const resolvedWeight = bowflexEquip
+                  ? (exSummary.weight ??
+                    def.defaultWeight ??
+                    getIncrements(bowflexEquip)[0])
+                  : undefined
+                const atMinWeight =
+                  bowflexEquip !== null && resolvedWeight !== undefined
+                    ? isAtMinBowflexWeight(bowflexEquip, resolvedWeight)
+                    : false
+                const atMaxWeight =
+                  bowflexEquip !== null && resolvedWeight !== undefined
+                    ? isAtMaxBowflexWeight(bowflexEquip, resolvedWeight)
+                    : false
 
                 return (
                   <div key={exSummary.exerciseId} className="ios-card p-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
                         <div className="text-[15px] font-semibold text-white">
                           {def.name}
                         </div>
-                        <div className="text-[12px] text-[#8E8E93]">
-                          {isBowflexEquipment(def.equipment)
-                            ? formatDialWeight(def, exSummary.weight)
-                            : 'Bodyweight'}
-                          {' · '}
-                          Total {exSummary.totalValue}
-                          {isSeconds ? 's' : def.perLegSet ? ' reps/leg' : ' reps'}
+                        <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                          {bowflexEquip && resolvedWeight !== undefined ? (
+                            <div className="inline-flex items-center gap-1 rounded-full border border-[#FF9F0A]/25 bg-[#FF9F0A]/12 p-0.5">
+                              <button
+                                type="button"
+                                disabled={atMinWeight}
+                                aria-label={`Decrease ${def.name} weight`}
+                                onClick={() =>
+                                  handleStepWeight(exSummary.exerciseId, -1)
+                                }
+                                className="flex h-7 w-7 items-center justify-center rounded-full bg-black/30 text-[#FF9F0A] transition active:bg-black/55 disabled:opacity-30"
+                              >
+                                <Minus className="h-3.5 w-3.5 stroke-[2.5]" />
+                              </button>
+                              <span className="px-1.5 text-[12px] font-semibold text-[#FF9F0A] tabular-nums">
+                                {formatDialWeight(def, resolvedWeight)}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={atMaxWeight}
+                                aria-label={`Increase ${def.name} weight`}
+                                onClick={() =>
+                                  handleStepWeight(exSummary.exerciseId, 1)
+                                }
+                                className="flex h-7 w-7 items-center justify-center rounded-full bg-black/30 text-[#FF9F0A] transition active:bg-black/55 disabled:opacity-30"
+                              >
+                                <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[12px] font-medium text-[#8E8E93]">
+                              Bodyweight
+                            </span>
+                          )}
+                          <span className="text-[12px] text-[#8E8E93] tabular-nums">
+                            Total {exSummary.totalValue}
+                            {isSeconds ? 's' : def.perLegSet ? ' reps/leg' : ' reps'}
+                          </span>
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => handleAddQuickSet(exSummary.exerciseId)}
-                        className="flex h-9 items-center gap-1 rounded-full bg-[#30D158]/18 px-3 text-[12px] font-semibold text-[#30D158] active:bg-[#30D158]/30"
+                        className="flex h-9 shrink-0 items-center gap-1 rounded-full bg-[#30D158]/18 px-3 text-[12px] font-semibold text-[#30D158] transition active:bg-[#30D158]/30"
                       >
                         <Plus className="h-3.5 w-3.5" /> Set
                       </button>
@@ -554,40 +649,48 @@ export function PostWorkoutSummary({
                         {exSummary.sets.map((val, idx) => (
                           <div
                             key={`${exSummary.exerciseId}-${idx}`}
-                            className="flex items-center gap-1 rounded-full bg-[#2C2C2E] px-2.5 py-1 text-[12px] font-semibold text-white"
+                            className="flex items-center gap-2 rounded-full border border-white/[0.06] bg-[#2C2C2E] py-1 pr-1.5 pl-3 text-[12px] font-semibold text-white"
                           >
-                            <span className="text-[#8E8E93]">S{idx + 1}</span>
+                            <span className="text-[#8E8E93] tabular-nums">
+                              S{idx + 1}
+                            </span>
                             <button
                               type="button"
+                              aria-label={`Decrease set ${idx + 1} ${isSeconds ? 'seconds' : 'reps'}`}
                               onClick={() =>
                                 handleAdjustSet(exSummary.exerciseId, idx, -step)
                               }
-                              className="px-1.5 text-[#8E8E93] active:text-white"
+                              className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.08] text-white/85 transition active:bg-white/[0.18]"
                             >
-                              −
+                              <Minus className="h-3.5 w-3.5 stroke-[2.4]" />
                             </button>
-                            <span className="min-w-6 text-center tabular-nums">
+                            <span className="min-w-7 text-center text-[13px] font-bold tabular-nums">
                               {val}
                               {isSeconds ? 's' : ''}
                             </span>
                             <button
                               type="button"
+                              aria-label={`Increase set ${idx + 1} ${isSeconds ? 'seconds' : 'reps'}`}
                               onClick={() =>
                                 handleAdjustSet(exSummary.exerciseId, idx, step)
                               }
-                              className="px-1.5 text-[#8E8E93] active:text-white"
+                              className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.08] text-white/85 transition active:bg-white/[0.18]"
                             >
-                              +
+                              <Plus className="h-3.5 w-3.5 stroke-[2.4]" />
                             </button>
+                            <span
+                              className="h-4 w-px bg-white/[0.1]"
+                              aria-hidden="true"
+                            />
                             <button
                               type="button"
-                              aria-label="Remove set"
+                              aria-label={`Remove set ${idx + 1}`}
                               onClick={() =>
                                 handleRemoveSet(exSummary.exerciseId, idx)
                               }
-                              className="ml-0.5 text-[#8E8E93] active:text-[#FF453A]"
+                              className="flex h-8 w-8 items-center justify-center rounded-full bg-[#FF453A]/12 text-[#FF453A]/85 transition active:bg-[#FF453A]/25 active:text-[#FF453A]"
                             >
-                              <Trash2 className="h-3 w-3" />
+                              <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </div>
                         ))}
@@ -618,10 +721,12 @@ export function PostWorkoutSummary({
                         key={opt.id}
                         type="button"
                         onClick={() =>
-                          onUpdateSession({
-                            ...session,
-                            feel: active ? undefined : opt.id,
-                          })
+                          onUpdateSession(
+                            withDraftNotes({
+                              ...session,
+                              feel: active ? undefined : opt.id,
+                            }),
+                          )
                         }
                         className={`rounded-[8px] px-3 py-1 text-[12px] font-semibold transition ${
                           active ? opt.activeClass : 'text-[#8E8E93]'
@@ -642,13 +747,18 @@ export function PostWorkoutSummary({
 
               <input
                 type="text"
-                value={session.notes ?? ''}
-                onChange={(e) =>
-                  onUpdateSession({
-                    ...session,
-                    notes: e.target.value || undefined,
-                  })
-                }
+                value={notesDraft}
+                onChange={(e) => setNotesDraft(e.target.value)}
+                onBlur={() => {
+                  commitNotes()
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    commitNotes()
+                    e.currentTarget.blur()
+                  }
+                }}
                 maxLength={140}
                 placeholder="Add a quick note (e.g. bench notch 3, shoulder felt great)"
                 className="w-full rounded-[12px] bg-[#2C2C2E] px-3 py-2.5 text-[13px] text-white placeholder-[#8E8E93] outline-none focus:ring-1 focus:ring-[#FF9F0A]"
@@ -657,13 +767,14 @@ export function PostWorkoutSummary({
           )}
         </div>
 
-        {/* Footer Actions: Optional 2-Min Cool-Down + Share Card + Done */}
+        {/* Sticky Footer Actions: Optional 2-Min Cool-Down + Share Card + Done */}
         <div className="border-t border-white/[0.08] px-4 py-3 safe-bottom">
           <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-2.5">
             {onStartCooldown && !isRest && (
               <button
                 type="button"
                 onClick={() => {
+                  commitNotes()
                   unlockAudio()
                   unlockVoice()
                   onStartCooldown()
@@ -701,7 +812,7 @@ export function PostWorkoutSummary({
 
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleDone}
                 className={`flex h-[48px] flex-1 items-center justify-center rounded-[16px] bg-white text-[16px] font-semibold text-black transition active:opacity-75 md:h-[52px] ${
                   onStartCooldown && !isRest ? 'md:flex-none md:px-7' : ''
                 }`}

@@ -35,7 +35,7 @@ export function useWakeLock(active: boolean): {
         sentinelRef.current = sentinel
         setLockedState(true)
         sentinel.addEventListener('release', () => {
-          if (!cancelled) setLockedState(false)
+          setLockedState(false)
         })
       } catch {
         if (!cancelled) setLockedState(false)

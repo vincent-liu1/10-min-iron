@@ -1,11 +1,12 @@
 import { Minus, Plus, Trash2, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   getIncrements,
   isBowflexEquipment,
   snapToBowflexWeight,
 } from '../data/bowflex'
 import { CATEGORY_LABELS, getDefaultAnimationPresetId } from '../data/exercises'
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
 import type {
   EquipmentId,
   ExerciseCategory,
@@ -31,6 +32,10 @@ type EquipmentOptionKey =
   | 'dip-bar'
   | 'bodyweight'
 
+type BenchOption = NonNullable<ExerciseDefinition['benchRequirement']> | 'none'
+
+const MAX_REP_TARGET = 300
+
 const EQUIPMENT_OPTIONS: readonly {
   key: EquipmentOptionKey
   label: string
@@ -51,6 +56,13 @@ const EQUIPMENT_OPTIONS: readonly {
   { key: 'pullup-bar', label: 'Pull-Up Bar', equipment: 'pullup-bar' },
   { key: 'dip-bar', label: 'Dip Bar', equipment: 'dip-bar' },
   { key: 'bodyweight', label: 'Bodyweight', equipment: 'bodyweight' },
+]
+
+const BENCH_OPTIONS: readonly { value: BenchOption; label: string }[] = [
+  { value: 'none', label: 'None' },
+  { value: 'flat-bench', label: 'Flat Bench' },
+  { value: 'incline-bench', label: 'Incline Bench' },
+  { value: 'bench-rear-foot', label: 'Rear-Foot Bench' },
 ]
 
 const CATEGORIES: readonly ExerciseCategory[] = [
@@ -86,6 +98,8 @@ export function CustomExerciseModal({
   onDelete,
   onClose,
 }: CustomExerciseModalProps) {
+  useBodyScrollLock(true)
+
   const isEditing = Boolean(initialExercise)
   const [idSuffix] = useState(() => Date.now().toString(36).slice(-4))
   const [name, setName] = useState(initialExercise?.name ?? '')
@@ -95,25 +109,45 @@ export function CustomExerciseModal({
   const [equipKey, setEquipKey] = useState<EquipmentOptionKey>(() =>
     detectOptionKey(initialExercise),
   )
+  const [benchRequirement, setBenchRequirement] = useState<BenchOption>(
+    initialExercise?.benchRequirement ?? 'none',
+  )
   const [trackingUnit, setTrackingUnit] = useState<TrackingUnit>(
     initialExercise?.trackingUnit ?? 'reps',
   )
   const [perLegSet, setPerLegSet] = useState<boolean>(
     Boolean(initialExercise?.perLegSet),
   )
-  const [defaultReps, setDefaultReps] = useState<number>(
-    initialExercise?.defaultRepsPerSet ?? 10,
+  const [defaultReps, setDefaultReps] = useState<number>(() =>
+    Math.min(MAX_REP_TARGET, Math.max(1, initialExercise?.defaultRepsPerSet ?? 10)),
   )
-  const [levelUpTarget, setLevelUpTarget] = useState<number>(
-    initialExercise?.levelUpRepTarget ?? initialExercise?.defaultRepsPerSet ?? 10,
-  )
+  const [levelUpTarget, setLevelUpTarget] = useState<number>(() => {
+    const baseReps = Math.min(
+      MAX_REP_TARGET,
+      Math.max(1, initialExercise?.defaultRepsPerSet ?? 10),
+    )
+    const rawTarget = initialExercise?.levelUpRepTarget ?? baseReps
+    return Math.min(MAX_REP_TARGET, Math.max(baseReps, rawTarget))
+  })
   const [defaultWeight, setDefaultWeight] = useState<number>(
     initialExercise?.defaultWeight ?? 25,
   )
   const [cuesText, setCuesText] = useState<string>(
     initialExercise?.cues.join(', ') ?? '',
   )
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [onClose])
 
   const selectedEquip =
     EQUIPMENT_OPTIONS.find((o) => o.key === equipKey) ?? EQUIPMENT_OPTIONS[0]
@@ -133,6 +167,11 @@ export function CustomExerciseModal({
       .map((s) => s.trim())
       .filter(Boolean)
       .slice(0, 3)
+    const clampedDefaultReps = Math.min(MAX_REP_TARGET, Math.max(1, defaultReps))
+    const clampedLevelUpTarget = Math.min(
+      MAX_REP_TARGET,
+      Math.max(clampedDefaultReps, levelUpTarget),
+    )
 
     return {
       id:
@@ -146,22 +185,31 @@ export function CustomExerciseModal({
       shortName,
       category,
       equipment: selectedEquip.equipment,
+      benchRequirement: benchRequirement === 'none' ? undefined : benchRequirement,
       singleDumbbell: selectedEquip.singleDumbbell,
       perLegSet: trackingUnit === 'reps' ? perLegSet : false,
       kidSafe: !bowflexEquip,
       trackingUnit,
       defaultWeight: snappedWeight,
-      defaultRepsPerSet: Math.max(1, defaultReps),
-      levelUpRepTarget: bowflexEquip ? Math.max(1, levelUpTarget) : undefined,
-      cues: parsedCues.length > 0 ? parsedCues : ['Both sides together', 'Controlled tempo'],
+      defaultRepsPerSet: clampedDefaultReps,
+      levelUpRepTarget:
+        bowflexEquip && trackingUnit === 'reps' ? clampedLevelUpTarget : undefined,
+      cues:
+        parsedCues.length > 0
+          ? parsedCues
+          : ['Both sides together', 'Controlled tempo'],
       isCustom: true,
-      animationPresetId: getDefaultAnimationPresetId(category, selectedEquip.equipment),
+      animationPresetId: getDefaultAnimationPresetId(
+        category,
+        selectedEquip.equipment,
+      ),
     }
   }, [
     initialExercise?.id,
     name,
     category,
     selectedEquip,
+    benchRequirement,
     trackingUnit,
     perLegSet,
     bowflexEquip,
@@ -181,8 +229,20 @@ export function CustomExerciseModal({
   }
 
   return (
-    <div className="fixed inset-0 z-60 flex items-end justify-center bg-black/80 backdrop-blur-md md:items-center md:p-4">
-      <div className="animate-sheet-up flex max-h-[92vh] w-full max-w-[500px] flex-col overflow-hidden rounded-t-[28px] border border-white/[0.1] bg-[#141416] shadow-2xl md:max-w-xl md:rounded-[28px]">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={isEditing ? 'Edit Custom Exercise' : 'New Custom Exercise'}
+      onClick={(event) => {
+        event.stopPropagation()
+        onClose()
+      }}
+      className="fixed inset-0 z-60 flex items-end justify-center bg-black/80 backdrop-blur-md md:items-center md:p-4"
+    >
+      <div
+        onClick={(event) => event.stopPropagation()}
+        className="animate-sheet-up flex max-h-[92vh] w-full max-w-[500px] flex-col overflow-hidden rounded-t-[28px] border border-white/[0.1] bg-[#141416] shadow-2xl md:max-w-xl md:rounded-[28px]"
+      >
         <div className="flex justify-center pt-2.5 md:hidden">
           <div className="h-1 w-10 rounded-full bg-white/20" />
         </div>
@@ -200,7 +260,7 @@ export function CustomExerciseModal({
             type="button"
             onClick={onClose}
             aria-label="Close custom exercise modal"
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-[#2C2C2E] text-[#8E8E93] active:bg-[#3A3A3C]"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-[#2C2C2E] text-[#8E8E93] transition active:bg-[#3A3A3C] active:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -287,6 +347,29 @@ export function CustomExerciseModal({
             </div>
           </div>
 
+          {/* Optional Bench Requirement */}
+          <div>
+            <div className="mb-1.5 text-[12px] font-medium text-[#8E8E93]">
+              Bench Requirement (Optional)
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+              {BENCH_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setBenchRequirement(opt.value)}
+                  className={`min-h-10 rounded-[11px] px-2 text-[12px] font-semibold transition ${
+                    benchRequirement === opt.value
+                      ? 'bg-white text-black'
+                      : 'bg-[#1C1C1E] text-[#8E8E93] active:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Starting Bowflex Dial Weight */}
           {bowflexEquip && snappedWeight !== undefined && (
             <div>
@@ -327,8 +410,16 @@ export function CustomExerciseModal({
                     type="button"
                     onClick={() => {
                       setTrackingUnit(unit)
-                      if (unit === 'seconds' && defaultReps < 20) setDefaultReps(30)
-                      if (unit === 'reps' && defaultReps > 25) setDefaultReps(10)
+                      if (unit === 'seconds' && defaultReps < 20) {
+                        setDefaultReps(30)
+                      }
+                      if (unit === 'reps') {
+                        const nextReps = defaultReps > 25 ? 10 : defaultReps
+                        setDefaultReps(nextReps)
+                        setLevelUpTarget((prev) =>
+                          Math.min(MAX_REP_TARGET, Math.max(nextReps, prev)),
+                        )
+                      }
                     }}
                     className={`rounded-[8px] px-3 py-1 text-[12px] font-semibold capitalize ${
                       trackingUnit === unit
@@ -345,7 +436,9 @@ export function CustomExerciseModal({
             {trackingUnit === 'reps' && (
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-[13px] font-medium text-white">Split-Leg (L + R)</div>
+                  <div className="text-[13px] font-medium text-white">
+                    Split-Leg (L + R)
+                  </div>
                   <div className="text-[11px] text-[#8E8E93]">
                     Logs reps per leg (e.g. lunges, split squats)
                   </div>
@@ -375,25 +468,34 @@ export function CustomExerciseModal({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  disabled={defaultReps <= 1}
+                  aria-label={`Decrease target ${trackingUnit}`}
                   onClick={() =>
                     setDefaultReps((v) =>
                       Math.max(1, v - (trackingUnit === 'seconds' ? 5 : 1)),
                     )
                   }
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#2C2C2E] text-white"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#2C2C2E] text-white transition active:bg-[#3A3A3C] disabled:opacity-35"
                 >
                   <Minus className="h-4 w-4" />
                 </button>
-                <span className="w-10 text-center text-[15px] font-bold text-white tabular-nums">
+                <span className="w-12 text-center text-[15px] font-bold text-white tabular-nums">
                   {defaultReps}
                   {trackingUnit === 'seconds' ? 's' : ''}
                 </span>
                 <button
                   type="button"
-                  onClick={() =>
-                    setDefaultReps((v) => v + (trackingUnit === 'seconds' ? 5 : 1))
-                  }
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#2C2C2E] text-white"
+                  disabled={defaultReps >= MAX_REP_TARGET}
+                  aria-label={`Increase target ${trackingUnit}`}
+                  onClick={() => {
+                    const step = trackingUnit === 'seconds' ? 5 : 1
+                    const nextReps = Math.min(MAX_REP_TARGET, defaultReps + step)
+                    setDefaultReps(nextReps)
+                    if (trackingUnit === 'reps' && nextReps > levelUpTarget) {
+                      setLevelUpTarget(nextReps)
+                    }
+                  }}
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#2C2C2E] text-white transition active:bg-[#3A3A3C] disabled:opacity-35"
                 >
                   <Plus className="h-4 w-4" />
                 </button>
@@ -413,18 +515,26 @@ export function CustomExerciseModal({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setLevelUpTarget((v) => Math.max(4, v - 1))}
-                    className="flex h-9 w-9 items-center justify-center rounded-full bg-[#2C2C2E] text-white"
+                    disabled={levelUpTarget <= defaultReps}
+                    aria-label="Decrease level-up rep target"
+                    onClick={() =>
+                      setLevelUpTarget((v) => Math.max(defaultReps, v - 1))
+                    }
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-[#2C2C2E] text-white transition active:bg-[#3A3A3C] disabled:opacity-35"
                   >
                     <Minus className="h-4 w-4" />
                   </button>
-                  <span className="w-10 text-center text-[15px] font-bold text-[#30D158] tabular-nums">
+                  <span className="w-12 text-center text-[15px] font-bold text-[#30D158] tabular-nums">
                     {levelUpTarget}
                   </span>
                   <button
                     type="button"
-                    onClick={() => setLevelUpTarget((v) => Math.min(30, v + 1))}
-                    className="flex h-9 w-9 items-center justify-center rounded-full bg-[#2C2C2E] text-white"
+                    disabled={levelUpTarget >= MAX_REP_TARGET}
+                    aria-label="Increase level-up rep target"
+                    onClick={() =>
+                      setLevelUpTarget((v) => Math.min(MAX_REP_TARGET, v + 1))
+                    }
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-[#2C2C2E] text-white transition active:bg-[#3A3A3C] disabled:opacity-35"
                   >
                     <Plus className="h-4 w-4" />
                   </button>
@@ -449,25 +559,47 @@ export function CustomExerciseModal({
           </div>
         </div>
 
-        {/* Footer Actions */}
+        {/* Footer Actions with 2-Tap Delete Confirmation */}
         <div className="flex items-center gap-2 border-t border-white/[0.08] px-4 py-3 safe-bottom">
           {isEditing && initialExercise && onDelete && (
+            confirmDelete ? (
+              <div className="flex flex-1 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(false)}
+                  className="flex h-[50px] items-center justify-center rounded-[14px] bg-[#2C2C2E] px-4 text-[14px] font-semibold text-white transition active:bg-[#3A3A3C]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDelete(initialExercise.id)}
+                  className="flex h-[50px] flex-1 items-center justify-center gap-1.5 rounded-[14px] bg-[#FF453A] px-4 text-[15px] font-semibold text-white transition active:opacity-80"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  <span>Confirm Delete?</span>
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                aria-label="Delete custom exercise"
+                className="flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-[14px] bg-[#FF453A]/15 text-[#FF453A] transition active:bg-[#FF453A]/25"
+              >
+                <Trash2 className="h-5 w-5" />
+              </button>
+            )
+          )}
+          {!confirmDelete && (
             <button
               type="button"
-              onClick={() => onDelete(initialExercise.id)}
-              aria-label="Delete custom exercise"
-              className="flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-[14px] bg-[#FF453A]/15 text-[#FF453A] active:bg-[#FF453A]/25"
+              onClick={handleSave}
+              className="flex h-[50px] flex-1 items-center justify-center rounded-[16px] bg-[#FF9F0A] text-[16px] font-semibold text-black transition active:opacity-75"
             >
-              <Trash2 className="h-5 w-5" />
+              {isEditing ? 'Save Changes' : 'Create Exercise'}
             </button>
           )}
-          <button
-            type="button"
-            onClick={handleSave}
-            className="flex h-[50px] flex-1 items-center justify-center rounded-[16px] bg-[#FF9F0A] text-[16px] font-semibold text-black transition active:opacity-75"
-          >
-            {isEditing ? 'Save Changes' : 'Create Exercise'}
-          </button>
         </div>
       </div>
     </div>

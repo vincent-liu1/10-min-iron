@@ -210,12 +210,17 @@ export function MuscleReadinessMap({ items }: MuscleReadinessMapProps) {
 
   return (
     <div className="mt-3 rounded-[16px] border border-white/[0.06] bg-[#141416] p-3">
-      {/* Top Status Legend */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-[10px] font-medium text-[#8E8E93]">
-        <span className="font-semibold tracking-wide text-[#EBEBF5]/80 uppercase">
-          7-Day Readiness
-        </span>
-        <div className="flex flex-wrap items-center gap-2.5">
+      {/* Top Header & Status Legend */}
+      <div className="flex flex-wrap items-start justify-between gap-2 px-0.5">
+        <div>
+          <div className="text-[11px] font-semibold tracking-wide text-[#EBEBF5]/90 uppercase">
+            Muscle Readiness
+          </div>
+          <p className="mt-0.5 text-[11px] font-medium text-[#8E8E93]">
+            Last 7 Days · Recovery Status
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5 pt-0.5 text-[10px] font-medium text-[#8E8E93]">
           <span className="inline-flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-[#FF9F0A]" />
             Today

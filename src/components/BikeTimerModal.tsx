@@ -1,6 +1,8 @@
 import {
   AudioLines,
+  Bike,
   Check,
+  FastForward,
   Flame,
   Pause,
   Play,
@@ -9,12 +11,19 @@ import {
   VolumeX,
   X,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getDemoPosterUrl, getDemoVideoUrl } from '../data/demoVideos'
 import { getExercise, THURSDAY_ABS_FINISHERS } from '../data/exercises'
 import { formatDuration } from '../data/schedule'
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
 import { useWakeLock } from '../hooks/useWakeLock'
-import type { AbsFinisherId, BikeMode, DayOfWeek, WorkoutSession } from '../types'
+import type {
+  AbsFinisherId,
+  BikeMode,
+  DayKind,
+  DayOfWeek,
+  WorkoutSession,
+} from '../types'
 import {
   playCompletionFanfare,
   playCountdownBeep,
@@ -82,6 +91,8 @@ interface BikeTimerModalProps {
   scheduledDay: DayOfWeek
   dateKey: string
   initialMode: BikeMode
+  includeAbsFinisher?: boolean
+  dayKind?: DayKind
   standaloneAbsOnly?: boolean
   defaultAbsFinisher: AbsFinisherId
   muted: boolean
@@ -98,6 +109,8 @@ export function BikeTimerModal({
   scheduledDay,
   dateKey,
   initialMode,
+  includeAbsFinisher = true,
+  dayKind = 'optional',
   standaloneAbsOnly = false,
   defaultAbsFinisher,
   muted,
@@ -107,6 +120,8 @@ export function BikeTimerModal({
   onComplete,
   onCancel,
 }: BikeTimerModalProps) {
+  useBodyScrollLock(true)
+
   const [stage, setStage] = useState<Stage>(standaloneAbsOnly ? 'abs-finisher' : 'bike')
   const [bikeMode] = useState<BikeMode>(initialMode)
   const [selectedFinisher, setSelectedFinisher] =
@@ -119,9 +134,19 @@ export function BikeTimerModal({
   const [elapsedMs, setElapsedMs] = useState<number>(0)
   const [absRemainingMs, setAbsRemainingMs] = useState<number>(absTotalSec * 1000)
   const [bikeCompletedSec, setBikeCompletedSec] = useState<number>(0)
+  const [skippedWarmupSec, setSkippedWarmupSec] = useState<number>(0)
   const [isRunning, setIsRunning] = useState<boolean>(true)
   const [confirmExit, setConfirmExit] = useState<boolean>(false)
+  const [failedBikeVideoIds, setFailedBikeVideoIds] = useState<Record<string, boolean>>({})
 
+  const bikeVideoRef = useRef<HTMLVideoElement | null>(null)
+  const stageRef = useRef<Stage>(standaloneAbsOnly ? 'abs-finisher' : 'bike')
+  const elapsedMsRef = useRef<number>(0)
+  const absRemainingMsRef = useRef<number>(absTotalSec * 1000)
+  const bikeCompletedSecRef = useRef<number>(0)
+  const skippedWarmupSecRef = useRef<number>(0)
+  const wasRunningBeforeExitRef = useRef<boolean>(true)
+  const selectedFinisherRef = useRef<AbsFinisherId>(defaultAbsFinisher)
   const lastTickRef = useRef<number>(0)
   const lastCueRef = useRef<string>('')
   const lastVoiceCueRef = useRef<string>('')
@@ -141,226 +166,359 @@ export function BikeTimerModal({
   }, [voiceCuesEnabled])
 
   useEffect(() => {
+    selectedFinisherRef.current = selectedFinisher
+  }, [selectedFinisher])
+
+  useEffect(() => {
     return () => stopVoice()
   }, [])
 
   const { isLocked } = useWakeLock(isRunning && stage !== 'bike-done' && stage !== 'abs-done')
 
-  const getCurrentHiitSegment = (elapsedSec: number) => {
-    let cursor = 0
-    for (let i = 0; i < segments.length; i += 1) {
-      const seg = segments[i]
-      if (elapsedSec < cursor + seg.durationSec) {
-        return {
-          index: i,
-          segment: seg,
-          segElapsed: elapsedSec - cursor,
-          segRemaining: cursor + seg.durationSec - elapsedSec,
+  const getCurrentHiitSegment = useCallback(
+    (elapsedSec: number) => {
+      let cursor = 0
+      for (let i = 0; i < segments.length; i += 1) {
+        const seg = segments[i]
+        if (elapsedSec < cursor + seg.durationSec) {
+          return {
+            index: i,
+            segment: seg,
+            segElapsed: elapsedSec - cursor,
+            segRemaining: cursor + seg.durationSec - elapsedSec,
+          }
         }
+        cursor += seg.durationSec
       }
-      cursor += seg.durationSec
-    }
-    const last = segments[segments.length - 1]
-    return {
-      index: segments.length - 1,
-      segment: last,
-      segElapsed: last.durationSec,
-      segRemaining: 0,
-    }
-  }
+      const last = segments[segments.length - 1]
+      return {
+        index: segments.length - 1,
+        segment: last,
+        segElapsed: last.durationSec,
+        segRemaining: 0,
+      }
+    },
+    [segments],
+  )
 
+  const saveSession = useCallback(
+    (withAbsFinisher: boolean, absDurationOverride?: number) => {
+      if (finishedOnceRef.current) return
+      finishedOnceRef.current = true
+
+      const finisherId = selectedFinisherRef.current
+      const absSec = withAbsFinisher
+        ? (absDurationOverride ??
+          Math.max(1, Math.round(absTotalSec - absRemainingMsRef.current / 1000)))
+        : 0
+      const bikeSec = standaloneAbsOnly
+        ? 0
+        : Math.max(
+            bikeCompletedSecRef.current,
+            Math.round(Math.max(0, elapsedMsRef.current / 1000 - skippedWarmupSecRef.current)),
+          )
+
+      const finisherMeta = THURSDAY_ABS_FINISHERS.find((f) => f.id === finisherId)
+
+      const session: WorkoutSession = {
+        id: `bike-${Date.now()}`,
+        dateKey,
+        completedAt: Date.now(),
+        scheduledDay,
+        sessionKind: standaloneAbsOnly
+          ? 'bonus-strength'
+          : dayKind === 'core'
+            ? 'core'
+            : 'bonus-bike',
+        title: standaloneAbsOnly
+          ? `2-Min Abs Finisher (${finisherMeta?.label ?? 'Core'})`
+          : bikeMode === 'hiit'
+            ? '10-Min Bike HIIT'
+            : '10-Min Steady Spin',
+        format: standaloneAbsOnly
+          ? 'density'
+          : bikeMode === 'hiit'
+            ? 'bike-hiit'
+            : 'bike-steady',
+        durationSeconds: bikeSec + absSec,
+        bikeMode: standaloneAbsOnly ? undefined : bikeMode,
+        absFinisherId: withAbsFinisher ? finisherId : undefined,
+        absFinisherSeconds: withAbsFinisher ? absSec : undefined,
+        exercises: withAbsFinisher
+          ? [
+              {
+                exerciseId: finisherId,
+                sets: [
+                  finisherId === 'dead-bugs'
+                    ? Math.max(1, Math.round(absSec / 4))
+                    : absSec,
+                ],
+                totalValue:
+                  finisherId === 'dead-bugs'
+                    ? Math.max(1, Math.round(absSec / 4))
+                    : absSec,
+                trackingUnit: finisherId === 'dead-bugs' ? 'reps' : 'seconds',
+              },
+            ]
+          : [],
+      }
+
+      onComplete(session)
+    },
+    [absTotalSec, bikeMode, dateKey, dayKind, onComplete, scheduledDay, standaloneAbsOnly],
+  )
+
+  const openExitDialog = useCallback(() => {
+    wasRunningBeforeExitRef.current = isRunning
+    setIsRunning(false)
+    setConfirmExit(true)
+  }, [isRunning])
+
+  const closeExitDialog = useCallback(() => {
+    setConfirmExit(false)
+    if (stageRef.current !== 'bike-done' && stageRef.current !== 'abs-done') {
+      setIsRunning(wasRunningBeforeExitRef.current)
+    }
+  }, [])
+
+  // Escape key pauses & opens exit confirmation (or closes it cleanly)
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      if (confirmExit) {
+        closeExitDialog()
+      } else {
+        openExitDialog()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [confirmExit, closeExitDialog, openExitDialog])
+
+  // Pure ref-driven timer tick (all audio/voice & transitions happen outside setState updaters)
   useEffect(() => {
     if (!isRunning || stage === 'bike-done' || stage === 'abs-done') return
     lastTickRef.current = Date.now()
 
     const id = window.setInterval(() => {
       const now = Date.now()
-      const delta = now - lastTickRef.current
+      const delta = Math.max(0, now - lastTickRef.current)
       lastTickRef.current = now
 
-      if (stage === 'bike') {
-        setElapsedMs((prev) => {
-          const next = Math.min(totalBikeSec * 1000, prev + delta)
-          const elapsedSec = next / 1000
+      if (stageRef.current === 'bike') {
+        const prevMs = elapsedMsRef.current
+        const nextMs = Math.min(totalBikeSec * 1000, prevMs + delta)
+        elapsedMsRef.current = nextMs
 
-          if (bikeMode === 'hiit') {
-            const current = getCurrentHiitSegment(elapsedSec)
-            const segRemCeil = Math.ceil(current.segRemaining)
+        const prevElapsedSec = prevMs / 1000
+        const nextElapsedSec = nextMs / 1000
 
-            if (lastSegmentRef.current !== current.segment.id) {
-              lastSegmentRef.current = current.segment.id
-              if (current.segment.kind === 'sprint') {
-                playSprintCue(mutedRef.current)
-                speakCue(
-                  `Sprint ${current.segment.roundNumber ?? ''} of 6. Push!`,
-                  mutedRef.current,
-                  voiceRef.current,
-                )
-              } else if (current.segment.kind === 'recover') {
-                playRecoverCue(mutedRef.current)
-                speakCue('Easy spin', mutedRef.current, voiceRef.current)
-              } else if (current.segment.kind === 'cooldown') {
-                playRecoverCue(mutedRef.current)
-                speakCue('Cool down. Great sprints.', mutedRef.current, voiceRef.current)
-              }
-            } else if (
-              current.segment.kind === 'warmup' &&
-              segRemCeil === 10
-            ) {
-              const vKey = 'hiit-warmup-10'
-              if (lastVoiceCueRef.current !== vKey) {
-                lastVoiceCueRef.current = vKey
-                speakCue('10 seconds to sprint 1', mutedRef.current, voiceRef.current)
-              }
-            } else if (segRemCeil >= 1 && segRemCeil <= 3 && next < totalBikeSec * 1000) {
-              const cueKey = `hiit-${current.segment.id}-${segRemCeil}`
-              if (lastCueRef.current !== cueKey) {
-                lastCueRef.current = cueKey
-                playCountdownBeep(mutedRef.current)
-              }
-            }
-          } else {
-            const remCeil = Math.ceil((totalBikeSec * 1000 - next) / 1000)
-            if (remCeil === 300) {
-              const vKey = 'steady-half'
-              if (lastVoiceCueRef.current !== vKey) {
-                lastVoiceCueRef.current = vKey
-                speakCue('Halfway. 5 minutes left', mutedRef.current, voiceRef.current)
-              }
-            }
-            if (remCeil >= 1 && remCeil <= 3) {
-              const cueKey = `steady-${remCeil}`
-              if (lastCueRef.current !== cueKey) {
-                lastCueRef.current = cueKey
-                playCountdownBeep(mutedRef.current)
-              }
-            }
-          }
+        if (bikeMode === 'hiit') {
+          const prevSeg = getCurrentHiitSegment(prevElapsedSec)
+          const current = getCurrentHiitSegment(nextElapsedSec)
+          const prevSegRemCeil = Math.ceil(prevSeg.segRemaining)
+          const segRemCeil = Math.ceil(current.segRemaining)
 
-          if (next >= totalBikeSec * 1000) {
-            const cueKey = 'bike-complete'
-            if (lastCueRef.current !== cueKey) {
-              lastCueRef.current = cueKey
-              playCompletionFanfare(mutedRef.current)
-              speakCue('Ride complete', mutedRef.current, voiceRef.current)
-            }
-            setBikeCompletedSec(totalBikeSec)
-            setIsRunning(false)
-            setStage('bike-done')
-          }
-          return next
-        })
-      } else if (stage === 'abs-finisher') {
-        setAbsRemainingMs((prev) => {
-          const next = Math.max(0, prev - delta)
-          const remSec = Math.ceil(next / 1000)
-
-          if (remSec === 90 || remSec === 60 || remSec === 30) {
-            const cueKey = `abs-mark-${remSec}`
-            if (lastCueRef.current !== cueKey) {
-              lastCueRef.current = cueKey
-              playTransitionChime(mutedRef.current)
+          if (lastSegmentRef.current !== current.segment.id && nextMs < totalBikeSec * 1000) {
+            lastSegmentRef.current = current.segment.id
+            if (current.segment.kind === 'sprint') {
+              playSprintCue(mutedRef.current)
               speakCue(
-                remSec === 60 ? '1 minute left' : `${remSec} seconds left`,
+                `Sprint ${current.segment.roundNumber ?? ''} of 6. Push!`,
                 mutedRef.current,
                 voiceRef.current,
               )
+            } else if (current.segment.kind === 'recover') {
+              playRecoverCue(mutedRef.current)
+              speakCue('Easy spin', mutedRef.current, voiceRef.current)
+            } else if (current.segment.kind === 'cooldown') {
+              playRecoverCue(mutedRef.current)
+              speakCue('Cool down. Great sprints.', mutedRef.current, voiceRef.current)
             }
-          }
-          if (remSec >= 1 && remSec <= 3) {
-            const cueKey = `abs-end-${remSec}`
+          } else if (
+            prevSeg.segment.kind === 'warmup' &&
+            current.segment.kind === 'warmup' &&
+            prevSegRemCeil > 10 &&
+            segRemCeil <= 10
+          ) {
+            const vKey = 'hiit-warmup-10'
+            if (lastVoiceCueRef.current !== vKey) {
+              lastVoiceCueRef.current = vKey
+              speakCue('10 seconds to sprint 1', mutedRef.current, voiceRef.current)
+            }
+          } else if (segRemCeil >= 1 && segRemCeil <= 3 && nextMs < totalBikeSec * 1000) {
+            const cueKey = `hiit-${current.segment.id}-${segRemCeil}`
             if (lastCueRef.current !== cueKey) {
               lastCueRef.current = cueKey
               playCountdownBeep(mutedRef.current)
             }
           }
-          if (next === 0) {
-            playCompletionFanfare(mutedRef.current)
-            speakCue('Abs finisher complete', mutedRef.current, voiceRef.current)
-            setIsRunning(false)
-            setStage('abs-done')
+        } else {
+          const prevRemCeil = Math.ceil((totalBikeSec * 1000 - prevMs) / 1000)
+          const remCeil = Math.ceil((totalBikeSec * 1000 - nextMs) / 1000)
+          if (prevRemCeil > 300 && remCeil <= 300 && nextMs < totalBikeSec * 1000) {
+            const vKey = 'steady-half'
+            if (lastVoiceCueRef.current !== vKey) {
+              lastVoiceCueRef.current = vKey
+              speakCue('Halfway. 5 minutes left', mutedRef.current, voiceRef.current)
+            }
           }
-          return next
-        })
+          if (remCeil >= 1 && remCeil <= 3 && nextMs < totalBikeSec * 1000) {
+            const cueKey = `steady-${remCeil}`
+            if (lastCueRef.current !== cueKey) {
+              lastCueRef.current = cueKey
+              playCountdownBeep(mutedRef.current)
+            }
+          }
+        }
+
+        setElapsedMs(nextMs)
+
+        if (nextMs >= totalBikeSec * 1000) {
+          const cueKey = 'bike-complete'
+          if (lastCueRef.current !== cueKey) {
+            lastCueRef.current = cueKey
+            playCompletionFanfare(mutedRef.current)
+            speakCue('Ride complete', mutedRef.current, voiceRef.current)
+          }
+          const completedSec = Math.max(
+            1,
+            Math.round(totalBikeSec - skippedWarmupSecRef.current),
+          )
+          bikeCompletedSecRef.current = completedSec
+          setBikeCompletedSec(completedSec)
+          setIsRunning(false)
+
+          if (!includeAbsFinisher) {
+            stageRef.current = 'abs-done'
+            setStage('abs-done')
+            saveSession(false)
+          } else {
+            stageRef.current = 'bike-done'
+            setStage('bike-done')
+          }
+        }
+      } else if (stageRef.current === 'abs-finisher') {
+        const prevMs = absRemainingMsRef.current
+        const nextMs = Math.max(0, prevMs - delta)
+        absRemainingMsRef.current = nextMs
+
+        const prevRemSec = Math.ceil(prevMs / 1000)
+        const remSec = Math.ceil(nextMs / 1000)
+
+        for (const mark of [90, 60, 30] as const) {
+          if (prevRemSec > mark && remSec <= mark && nextMs > 0) {
+            const cueKey = `abs-mark-${mark}`
+            if (lastCueRef.current !== cueKey) {
+              lastCueRef.current = cueKey
+              playTransitionChime(mutedRef.current)
+              speakCue(
+                mark === 60 ? '1 minute left' : `${mark} seconds left`,
+                mutedRef.current,
+                voiceRef.current,
+              )
+            }
+            break
+          }
+        }
+        if (remSec >= 1 && remSec <= 3 && nextMs > 0) {
+          const cueKey = `abs-end-${remSec}`
+          if (lastCueRef.current !== cueKey) {
+            lastCueRef.current = cueKey
+            playCountdownBeep(mutedRef.current)
+          }
+        }
+
+        setAbsRemainingMs(nextMs)
+
+        if (nextMs === 0) {
+          playCompletionFanfare(mutedRef.current)
+          speakCue('Abs finisher complete', mutedRef.current, voiceRef.current)
+          stageRef.current = 'abs-done'
+          setIsRunning(false)
+          setStage('abs-done')
+          saveSession(true, absTotalSec)
+        }
       }
     }, 100)
 
     return () => window.clearInterval(id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isRunning, stage, bikeMode, segments])
-
-  const saveSession = (withAbsFinisher: boolean, absDurationOverride?: number) => {
-    const absSec = withAbsFinisher
-      ? absDurationOverride ?? Math.max(1, Math.round(absTotalSec - absRemainingMs / 1000))
-      : 0
-    const bikeSec = standaloneAbsOnly
-      ? 0
-      : Math.max(bikeCompletedSec, Math.round(elapsedMs / 1000))
-
-    const finisherMeta = THURSDAY_ABS_FINISHERS.find((f) => f.id === selectedFinisher)
-
-    const session: WorkoutSession = {
-      id: `bike-${Date.now()}`,
-      dateKey,
-      completedAt: Date.now(),
-      scheduledDay,
-      sessionKind: standaloneAbsOnly ? 'bonus-strength' : 'bonus-bike',
-      title: standaloneAbsOnly
-        ? `2-Min Abs Finisher (${finisherMeta?.label ?? 'Core'})`
-        : bikeMode === 'hiit'
-          ? '10-Min Bike HIIT'
-          : '10-Min Steady Spin',
-      format: standaloneAbsOnly
-        ? 'density'
-        : bikeMode === 'hiit'
-          ? 'bike-hiit'
-          : 'bike-steady',
-      durationSeconds: bikeSec + absSec,
-      bikeMode: standaloneAbsOnly ? undefined : bikeMode,
-      absFinisherId: withAbsFinisher ? selectedFinisher : undefined,
-      absFinisherSeconds: withAbsFinisher ? absSec : undefined,
-      exercises: withAbsFinisher
-        ? [
-            {
-              exerciseId: selectedFinisher,
-              sets: [
-                selectedFinisher === 'dead-bugs'
-                  ? Math.max(1, Math.round(absSec / 4))
-                  : absSec,
-              ],
-              totalValue:
-                selectedFinisher === 'dead-bugs'
-                  ? Math.max(1, Math.round(absSec / 4))
-                  : absSec,
-              trackingUnit: selectedFinisher === 'dead-bugs' ? 'reps' : 'seconds',
-            },
-          ]
-        : [],
-    }
-
-    onComplete(session)
-  }
-
-  useEffect(() => {
-    if (stage === 'abs-done' && !finishedOnceRef.current) {
-      finishedOnceRef.current = true
-      saveSession(true, absTotalSec)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage])
+  }, [
+    absTotalSec,
+    bikeMode,
+    getCurrentHiitSegment,
+    includeAbsFinisher,
+    isRunning,
+    saveSession,
+    stage,
+    totalBikeSec,
+  ])
 
   const handleLaunchAbsFinisher = () => {
     unlockAudio()
+    unlockVoice()
     playTransitionChime(muted)
     lastCueRef.current = ''
+    absRemainingMsRef.current = absTotalSec * 1000
+    stageRef.current = 'abs-finisher'
     setAbsRemainingMs(absTotalSec * 1000)
     setStage('abs-finisher')
     setIsRunning(true)
   }
 
+  const handleSkipWarmUp = () => {
+    unlockAudio()
+    unlockVoice()
+    const currentElapsedSec = elapsedMsRef.current / 1000
+    if (currentElapsedSec < 120) {
+      const nextSkipped = skippedWarmupSecRef.current + Math.max(0, 120 - currentElapsedSec)
+      skippedWarmupSecRef.current = nextSkipped
+      setSkippedWarmupSec(nextSkipped)
+    }
+    elapsedMsRef.current = 120 * 1000
+    lastSegmentRef.current = 'sprint-1'
+    lastCueRef.current = ''
+    setElapsedMs(120 * 1000)
+    playSprintCue(muted)
+    speakCue('Sprint 1 of 6. Push!', muted, voiceCuesEnabled)
+  }
+
   const elapsedSec = elapsedMs / 1000
+  const actualRiddenSec = Math.max(0, elapsedSec - skippedWarmupSec)
+  const absElapsedSec = Math.max(0, absTotalSec - absRemainingMs / 1000)
+  const canSaveProgress =
+    stage === 'bike-done'
+      ? true
+      : stage === 'bike'
+        ? actualRiddenSec >= 5
+        : standaloneAbsOnly
+          ? absElapsedSec >= 5
+          : bikeCompletedSec + absElapsedSec >= 5
+
   const remainingBikeSec = Math.ceil(totalBikeSec - elapsedSec)
   const hiitState = getCurrentHiitSegment(elapsedSec)
+  const isSprintPhase = bikeMode === 'hiit' && hiitState.segment.kind === 'sprint'
+  const bikeVideoId = isSprintPhase ? 'stationary-bike-sprint' : 'stationary-bike-steady'
+  const bikeVideoFailed = Boolean(failedBikeVideoIds[bikeVideoId])
+
+  // Sync bike video play/pause with timer running state
+  useEffect(() => {
+    if (stage !== 'bike' || bikeVideoFailed) return
+    const el = bikeVideoRef.current
+    if (!el) return
+    el.muted = true
+    if (isRunning) {
+      const playPromise = el.play()
+      if (playPromise) {
+        playPromise.catch(() => {
+          // Poster stays visible if autoplay is deferred
+        })
+      }
+    } else {
+      el.pause()
+    }
+  }, [stage, bikeVideoId, isRunning, bikeVideoFailed])
   const finisherMeta =
     THURSDAY_ABS_FINISHERS.find((f) => f.id === selectedFinisher) ??
     THURSDAY_ABS_FINISHERS[0]
@@ -395,7 +553,12 @@ export function BikeTimerModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black text-white">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Stationary Bike Timer"
+      className="fixed inset-0 z-50 flex flex-col bg-black text-white"
+    >
       {/* Top Bar */}
       <div className="duo-shell safe-x flex items-center justify-between gap-2 border-b border-white/[0.08] py-2.5 safe-top">
         <div>
@@ -443,7 +606,12 @@ export function BikeTimerModal({
           <button
             type="button"
             onClick={() => {
-              unlockAudio()
+              if (!muted) {
+                stopVoice()
+              } else {
+                unlockAudio()
+                unlockVoice()
+              }
               onToggleMute()
             }}
             aria-label={muted ? 'Unmute audio' : 'Mute audio'}
@@ -456,7 +624,7 @@ export function BikeTimerModal({
 
           <button
             type="button"
-            onClick={() => setConfirmExit(true)}
+            onClick={openExitDialog}
             aria-label="Close bike timer"
             className="flex h-10 w-10 items-center justify-center rounded-full bg-[#1C1C1E] text-[#8E8E93] transition active:bg-[#2C2C2E]"
           >
@@ -557,7 +725,7 @@ export function BikeTimerModal({
 
                   <div className="relative text-center">
                     <div
-                      className={`font-rounded text-[52px] font-bold leading-none tracking-tight tabular-nums sm:text-[60px] ${
+                      className={`font-rounded text-[42px] font-bold leading-none tracking-tight tabular-nums sm:text-[50px] ${
                         bikeMode === 'hiit' && hiitState.segment.kind === 'sprint'
                           ? 'text-[#FF9F0A]'
                           : 'text-white'
@@ -574,87 +742,117 @@ export function BikeTimerModal({
                     </div>
                   </div>
                 </div>
+
+                {bikeMode === 'hiit' && hiitState.segment.kind === 'warmup' && (
+                  <button
+                    type="button"
+                    onClick={handleSkipWarmUp}
+                    className="mt-3 inline-flex h-10 items-center gap-1.5 rounded-full bg-[#FF9F0A] px-4 text-[13px] font-semibold text-black transition active:opacity-75"
+                  >
+                    <FastForward className="h-3.5 w-3.5" />
+                    <span>Skip Warm-Up</span>
+                  </button>
+                )}
               </div>
             </div>
 
             {/* RIGHT PANE: Pixel-Locked Peloton/Fitness+ Live Bike Stage & Interval Cue */}
             <div className="space-y-3">
-              {(() => {
-                const isSprintPhase =
-                  bikeMode === 'hiit' && hiitState.segment.kind === 'sprint'
-                const bikeVideoId = isSprintPhase
-                  ? 'stationary-bike-sprint'
-                  : 'stationary-bike-steady'
-                return (
-                  <div className="ios-card overflow-hidden p-3 sm:p-4">
-                    <div className="relative aspect-video w-full overflow-hidden rounded-[14px] border border-white/[0.06] bg-[#111113]">
-                      <video
-                        key={bikeVideoId}
-                        src={getDemoVideoUrl(bikeVideoId)}
-                        poster={getDemoPosterUrl(bikeVideoId)}
-                        autoPlay
-                        loop
-                        muted
-                        playsInline
-                        preload="auto"
-                        aria-label={
+              <div className="ios-card overflow-hidden p-3 sm:p-4">
+                <div className="relative aspect-video w-full overflow-hidden rounded-[14px] border border-white/[0.06] bg-[#111113]">
+                  {!bikeVideoFailed ? (
+                    <video
+                      key={bikeVideoId}
+                      ref={bikeVideoRef}
+                      src={getDemoVideoUrl(bikeVideoId)}
+                      poster={getDemoPosterUrl(bikeVideoId)}
+                      autoPlay
+                      loop
+                      muted
+                      playsInline
+                      preload="auto"
+                      onError={() =>
+                        setFailedBikeVideoIds((prev) => ({
+                          ...prev,
+                          [bikeVideoId]: true,
+                        }))
+                      }
+                      aria-label={
+                        isSprintPhase
+                          ? 'Stationary bike standing sprint climb'
+                          : 'Stationary bike steady seated spin'
+                      }
+                      className="pointer-events-none h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#1C1C1E] via-[#121214] to-black px-5 text-center">
+                      <div
+                        className={`flex h-12 w-12 items-center justify-center rounded-full ${
                           isSprintPhase
-                            ? 'Stationary bike standing sprint climb'
-                            : 'Stationary bike steady seated spin'
-                        }
-                        className="pointer-events-none h-full w-full object-cover"
-                      />
-                      <span
-                        className={`pointer-events-none absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide backdrop-blur-md ${
-                          isSprintPhase
-                            ? 'border-[#FF9F0A]/40 bg-[#FF9F0A]/25 text-[#FF9F0A]'
-                            : 'border-white/[0.12] bg-black/55 text-[#64D2FF]'
+                            ? 'bg-[#FF9F0A]/20 text-[#FF9F0A]'
+                            : 'bg-[#64D2FF]/20 text-[#64D2FF]'
                         }`}
                       >
-                        {isSprintPhase && <Flame className="h-3 w-3 fill-current" />}
-                        <span>
-                          {isSprintPhase ? 'Sprint · Standing Climb' : 'Seated · Zone 2'}
-                        </span>
-                      </span>
+                        {isSprintPhase ? (
+                          <Flame className="h-6 w-6 fill-current" />
+                        ) : (
+                          <Bike className="h-6 w-6" />
+                        )}
+                      </div>
+                      <div className="font-display mt-2 text-[15px] font-bold text-white">
+                        {isSprintPhase ? 'Standing Sprint Climb' : 'Seated Zone 2 Cadence'}
+                      </div>
                     </div>
+                  )}
+                  <span
+                    className={`pointer-events-none absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide backdrop-blur-md ${
+                      isSprintPhase
+                        ? 'border-[#FF9F0A]/40 bg-[#FF9F0A]/25 text-[#FF9F0A]'
+                        : 'border-white/[0.12] bg-black/55 text-[#64D2FF]'
+                    }`}
+                  >
+                    {isSprintPhase && <Flame className="h-3 w-3 fill-current" />}
+                    <span>
+                      {isSprintPhase ? 'Sprint · Standing Climb' : 'Seated · Zone 2'}
+                    </span>
+                  </span>
+                </div>
 
-                    <div className="mt-3 text-center">
-                      {bikeMode === 'hiit' ? (
-                        <>
-                          <div
-                            className={`inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold uppercase tracking-wide ${
-                              phaseTextColor[hiitState.segment.kind]
-                            }`}
-                          >
-                            {hiitState.segment.kind === 'sprint' && (
-                              <Flame className="h-3.5 w-3.5 fill-current" />
-                            )}
-                            <span>{hiitState.segment.label}</span>
-                          </div>
-                          <p className="font-display mt-1 text-[18px] font-bold leading-snug text-white sm:text-[20px]">
-                            {hiitState.segment.cue}
-                          </p>
-                          {hiitState.index < segments.length - 1 && (
-                            <p className="mt-1.5 text-[12px] text-[#8E8E93]">
-                              Up Next: {segments[hiitState.index + 1].label} (
-                              {formatDuration(segments[hiitState.index + 1].durationSec)})
-                            </p>
-                          )}
-                        </>
-                      ) : (
-                        <>
-                          <div className="text-[12px] font-semibold uppercase tracking-wide text-[#64D2FF]">
-                            Steady Spin
-                          </div>
-                          <p className="font-display mt-1 text-[18px] font-bold leading-snug text-white sm:text-[20px]">
-                            Conversational pace · Smooth 75–90 RPM
-                          </p>
-                        </>
+                <div className="mt-3 text-center">
+                  {bikeMode === 'hiit' ? (
+                    <>
+                      <div
+                        className={`inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold uppercase tracking-wide ${
+                          phaseTextColor[hiitState.segment.kind]
+                        }`}
+                      >
+                        {hiitState.segment.kind === 'sprint' && (
+                          <Flame className="h-3.5 w-3.5 fill-current" />
+                        )}
+                        <span>{hiitState.segment.label}</span>
+                      </div>
+                      <p className="font-display mt-1 text-[18px] font-bold leading-snug text-white sm:text-[20px]">
+                        {hiitState.segment.cue}
+                      </p>
+                      {hiitState.index < segments.length - 1 && (
+                        <p className="mt-1.5 text-[12px] text-[#8E8E93]">
+                          Up Next: {segments[hiitState.index + 1].label} (
+                          {formatDuration(segments[hiitState.index + 1].durationSec)})
+                        </p>
                       )}
-                    </div>
-                  </div>
-                )
-              })()}
+                    </>
+                  ) : (
+                    <>
+                      <div className="text-[12px] font-semibold uppercase tracking-wide text-[#64D2FF]">
+                        Steady Spin
+                      </div>
+                      <p className="font-display mt-1 text-[18px] font-bold leading-snug text-white sm:text-[20px]">
+                        Conversational pace · Smooth 75–90 RPM
+                      </p>
+                    </>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -747,7 +945,7 @@ export function BikeTimerModal({
                 </svg>
 
                 <div className="relative text-center">
-                  <div className="font-rounded text-[52px] font-bold leading-none tracking-tight text-white tabular-nums sm:text-[60px]">
+                  <div className="font-rounded text-[42px] font-bold leading-none tracking-tight text-white tabular-nums sm:text-[50px]">
                     {formatDuration(Math.ceil(absRemainingMs / 1000))}
                   </div>
                   <div className="mt-1.5 text-[12px] font-medium text-[#8E8E93]">
@@ -787,6 +985,7 @@ export function BikeTimerModal({
               type="button"
               onClick={() => {
                 unlockAudio()
+                unlockVoice()
                 setIsRunning((r) => !r)
               }}
               className={`flex h-[52px] flex-1 items-center justify-center gap-2 rounded-[16px] text-[16px] font-semibold transition active:opacity-75 ${
@@ -812,13 +1011,24 @@ export function BikeTimerModal({
               type="button"
               onClick={() => {
                 unlockAudio()
+                unlockVoice()
+                if (!canSaveProgress) {
+                  openExitDialog()
+                  return
+                }
                 if (stage === 'bike') {
-                  setBikeCompletedSec(Math.max(1, Math.round(elapsedMs / 1000)))
+                  const completedSec = Math.max(1, Math.round(actualRiddenSec))
+                  bikeCompletedSecRef.current = completedSec
+                  setBikeCompletedSec(completedSec)
                   setIsRunning(false)
-                  setStage('bike-done')
+                  if (!includeAbsFinisher) {
+                    playCompletionFanfare(muted)
+                    saveSession(false)
+                  } else {
+                    stageRef.current = 'bike-done'
+                    setStage('bike-done')
+                  }
                 } else {
-                  if (finishedOnceRef.current) return
-                  finishedOnceRef.current = true
                   playCompletionFanfare(muted)
                   saveSession(true)
                 }
@@ -833,22 +1043,31 @@ export function BikeTimerModal({
       )}
 
       {confirmExit && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="End Bike Session"
+          className="fixed inset-0 z-60 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+        >
           <div className="w-full max-w-xs rounded-[24px] border border-white/[0.1] bg-[#1C1C1E] p-5 text-center">
             <h3 className="font-display text-[18px] font-semibold text-white">
               End Bike Session?
             </h3>
             <p className="mt-1 text-[13px] text-[#8E8E93]">
-              Save your progress or discard this ride.
+              {canSaveProgress
+                ? 'Save your progress or discard this ride.'
+                : 'Timer paused. Ride at least 5 seconds to save.'}
             </p>
             <div className="mt-4 flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => saveSession(stage === 'abs-finisher')}
-                className="flex h-12 items-center justify-center rounded-[14px] bg-[#30D158] text-[15px] font-semibold text-black"
-              >
-                Save &amp; Exit
-              </button>
+              {canSaveProgress && (
+                <button
+                  type="button"
+                  onClick={() => saveSession(stage === 'abs-finisher')}
+                  className="flex h-12 items-center justify-center rounded-[14px] bg-[#30D158] text-[15px] font-semibold text-black"
+                >
+                  Save &amp; Exit
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onCancel}
@@ -858,7 +1077,7 @@ export function BikeTimerModal({
               </button>
               <button
                 type="button"
-                onClick={() => setConfirmExit(false)}
+                onClick={closeExitDialog}
                 className="flex h-12 items-center justify-center rounded-[14px] bg-[#2C2C2E] text-[15px] font-semibold text-white"
               >
                 Continue

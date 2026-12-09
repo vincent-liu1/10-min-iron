@@ -1,9 +1,9 @@
 import { formatDialWeight, isBowflexEquipment } from '../data/bowflex'
-import { getExercise } from '../data/exercises'
 import { formatDuration, formatWeekdayShortDate } from '../data/schedule'
 import type { ExerciseDefinition, SessionFeel, WorkoutSession } from '../types'
 import {
   computeExerciseVolume,
+  resolveExerciseForSummary,
   type ExerciseProgressInsight,
   type StreakStats,
 } from './overload'
@@ -270,7 +270,9 @@ function renderWorkoutCardCanvas(params: ShareWorkoutCardParams): HTMLCanvasElem
   ctx.fillStyle =
     session.sessionKind === 'core'
       ? 'rgba(48, 209, 88, 0.14)'
-      : 'rgba(100, 210, 255, 0.14)'
+      : session.sessionKind === 'rest'
+        ? 'rgba(142, 142, 147, 0.14)'
+        : 'rgba(100, 210, 255, 0.14)'
   ctx.fill()
 
   // Crisp checkmark stroke
@@ -338,7 +340,7 @@ function renderWorkoutCardCanvas(params: ShareWorkoutCardParams): HTMLCanvasElem
   let totalReps = 0
   for (const ex of session.exercises) {
     if (ex.totalValue <= 0) continue
-    const def = getExercise(ex.exerciseId, customExercises)
+    const def = resolveExerciseForSummary(ex, customExercises)
     totalTonnage += computeExerciseVolume(def, ex)
     totalSets += ex.sets.length > 0 ? ex.sets.length : 1
     if (def.trackingUnit === 'reps') {
@@ -423,31 +425,33 @@ function renderWorkoutCardCanvas(params: ShareWorkoutCardParams): HTMLCanvasElem
 
   // 8. Exercise Cards Section
   const insightMap = new Map(insights.map((ins) => [ins.exerciseId, ins]))
-  const visibleExercises = session.exercises
-    .filter((ex) => ex.totalValue > 0)
-    .slice(0, 4)
+  const allNonEmptyExercises = session.exercises.filter((ex) => ex.totalValue > 0)
+  const visibleExercises = allNonEmptyExercises.slice(0, 4)
+  const hiddenExerciseCount = Math.max(0, allNonEmptyExercises.length - visibleExercises.length)
 
   const cardsTopY = 674
-  const cardsBottomLimit = session.notes ? 1168 : 1228
+  const extraFooterReserve = hiddenExerciseCount > 0 ? 34 : 0
+  const cardsBottomLimit = (session.notes ? 1164 : 1226) - extraFooterReserve
   const availH = cardsBottomLimit - cardsTopY
 
   if (visibleExercises.length > 0) {
-    const gap = visibleExercises.length >= 4 ? 14 : 18
+    const gap = visibleExercises.length >= 4 ? 12 : 18
     const maxCardH = visibleExercises.length <= 2 ? 196 : 156
     const cardH = Math.min(
       maxCardH,
       Math.floor((availH - gap * (visibleExercises.length - 1)) / visibleExercises.length),
     )
+    const compact = cardH < 138
 
     visibleExercises.forEach((ex, index) => {
-      const def = getExercise(ex.exerciseId, customExercises)
+      const def = resolveExerciseForSummary(ex, customExercises)
       const insight = insightMap.get(ex.exerciseId)
       const isSec = def.trackingUnit === 'seconds'
       const usesBowflex = isBowflexEquipment(def.equipment)
       const y = cardsTopY + index * (cardH + gap)
       const w = CARD_W - padX * 2
 
-      drawRoundedRect(ctx, padX, y, w, cardH, 26)
+      drawRoundedRect(ctx, padX, y, w, cardH, compact ? 22 : 26)
       ctx.fillStyle = '#1C1C1E'
       ctx.fill()
       ctx.strokeStyle =
@@ -460,15 +464,9 @@ function renderWorkoutCardCanvas(params: ShareWorkoutCardParams): HTMLCanvasElem
       ctx.stroke()
 
       // Left column: Exercise name + weight + sets
-      const leftX = padX + 28
+      const leftX = padX + 26
       const rightReserve = 320
-      const maxNameW = w - 56 - rightReserve
-
-      ctx.textAlign = 'left'
-      ctx.textBaseline = 'top'
-      ctx.fillStyle = '#FFFFFF'
-      ctx.font = `700 31px ${FONT_SANS}`
-      ctx.fillText(fitText(ctx, def.name, maxNameW), leftX, y + 24)
+      const maxNameW = w - 52 - rightReserve
 
       const weightText = usesBowflex
         ? formatDialWeight(def, ex.weight)
@@ -476,78 +474,108 @@ function renderWorkoutCardCanvas(params: ShareWorkoutCardParams): HTMLCanvasElem
       const setUnit = isSec ? 's' : def.perLegSet ? ' reps/leg' : ' reps'
       const setsSummary =
         ex.sets.length > 1
-          ? `${ex.sets.length} sets · ${ex.sets.join(', ')} (${ex.totalValue}${isSec ? 's' : ''})`
+          ? `${ex.sets.length} sets · ${ex.sets.join(', ')} (${ex.totalValue}${isSec ? 's' : def.perLegSet ? '/leg' : ''})`
           : `${ex.totalValue}${setUnit}`
 
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'top'
+      ctx.fillStyle = '#FFFFFF'
+      ctx.font = `700 ${compact ? 26 : 31}px ${FONT_SANS}`
+      ctx.fillText(fitText(ctx, def.name, maxNameW), leftX, y + (compact ? 14 : 24))
+
       ctx.fillStyle = usesBowflex ? '#FF9F0A' : '#64D2FF'
-      ctx.font = `600 23px ${FONT_SANS}`
-      ctx.fillText(fitText(ctx, weightText, maxNameW), leftX, y + 66)
+      ctx.font = `600 ${compact ? 20 : 23}px ${FONT_SANS}`
+      ctx.fillText(fitText(ctx, weightText, maxNameW), leftX, y + (compact ? 47 : 66))
 
       ctx.fillStyle = '#AEAEB2'
-      ctx.font = `500 22px ${FONT_SANS}`
-      ctx.fillText(fitText(ctx, setsSummary, maxNameW + 40), leftX, y + 102)
+      ctx.font = `500 ${compact ? 19 : 22}px ${FONT_SANS}`
+      ctx.fillText(
+        fitText(ctx, setsSummary, maxNameW + 40),
+        leftX,
+        y + (compact ? 75 : 102),
+      )
 
-      // Right column: Est. 1RM + Golden PR Pills + Level-Up badge
-      const rightEdge = padX + w - 28
-      let pillCursorY = y + 24
+      // Right column: Est. 1RM + Golden PR Pills + Level-Up badge (bounded inside cardH)
+      const rightEdge = padX + w - 26
+      let pillCursorY = y + (compact ? 14 : 24)
+      const maxRightBottom = y + cardH - (compact ? 10 : 14)
 
       if (insight?.prBadges && insight.prBadges.length > 0) {
         const primaryPR = insight.prBadges[0]
-        ctx.font = `700 20px ${FONT_SANS}`
-        const prLabel =
-          insight.prBadges.length > 1
-            ? `${primaryPR} +${insight.prBadges.length - 1}`
-            : primaryPR
-        const pw = Math.ceil(ctx.measureText(prLabel).width) + 34
-        const ph = 38
-        drawRoundedRect(ctx, rightEdge - pw, pillCursorY, pw, ph, 19)
-        ctx.fillStyle = 'rgba(255, 159, 10, 0.2)'
-        ctx.fill()
-        ctx.strokeStyle = 'rgba(255, 159, 10, 0.55)'
-        ctx.lineWidth = 1.5
-        ctx.stroke()
+        const ph = compact ? 30 : 38
+        if (pillCursorY + ph <= maxRightBottom) {
+          ctx.font = `700 ${compact ? 17 : 20}px ${FONT_SANS}`
+          const prLabel =
+            insight.prBadges.length > 1
+              ? `${primaryPR} +${insight.prBadges.length - 1}`
+              : primaryPR
+          const pw = Math.ceil(ctx.measureText(prLabel).width) + (compact ? 26 : 34)
+          drawRoundedRect(ctx, rightEdge - pw, pillCursorY, pw, ph, ph / 2)
+          ctx.fillStyle = 'rgba(255, 159, 10, 0.2)'
+          ctx.fill()
+          ctx.strokeStyle = 'rgba(255, 159, 10, 0.55)'
+          ctx.lineWidth = 1.5
+          ctx.stroke()
 
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        ctx.fillStyle = '#FFD60A'
-        ctx.fillText(prLabel, rightEdge - pw / 2, pillCursorY + ph / 2 + 1)
-        pillCursorY += ph + 10
+          ctx.textAlign = 'center'
+          ctx.textBaseline = 'middle'
+          ctx.fillStyle = '#FFD60A'
+          ctx.fillText(prLabel, rightEdge - pw / 2, pillCursorY + ph / 2 + 1)
+          pillCursorY += ph + (compact ? 6 : 10)
+        }
       }
 
       if (insight?.type === 'level-up' || insight?.type === 'max-dial') {
-        const lvlLabel =
-          insight.type === 'max-dial' ? 'MAX DIAL' : 'LEVEL UP ↑'
-        ctx.font = `700 19px ${FONT_SANS}`
-        const lw = Math.ceil(ctx.measureText(lvlLabel).width) + 30
-        const lh = 34
-        drawRoundedRect(ctx, rightEdge - lw, pillCursorY, lw, lh, 17)
-        ctx.fillStyle = 'rgba(48, 209, 88, 0.2)'
-        ctx.fill()
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        ctx.fillStyle = '#30D158'
-        ctx.fillText(lvlLabel, rightEdge - lw / 2, pillCursorY + lh / 2 + 1)
-        pillCursorY += lh + 10
+        const lh = compact ? 28 : 34
+        if (pillCursorY + lh <= maxRightBottom) {
+          const lvlLabel =
+            insight.type === 'max-dial' ? 'MAX DIAL' : 'LEVEL UP ↑'
+          ctx.font = `700 ${compact ? 16 : 19}px ${FONT_SANS}`
+          const lw = Math.ceil(ctx.measureText(lvlLabel).width) + (compact ? 24 : 30)
+          drawRoundedRect(ctx, rightEdge - lw, pillCursorY, lw, lh, lh / 2)
+          ctx.fillStyle = 'rgba(48, 209, 88, 0.2)'
+          ctx.fill()
+          ctx.textAlign = 'center'
+          ctx.textBaseline = 'middle'
+          ctx.fillStyle = '#30D158'
+          ctx.fillText(lvlLabel, rightEdge - lw / 2, pillCursorY + lh / 2 + 1)
+          pillCursorY += lh + (compact ? 6 : 10)
+        }
       }
 
-      if (insight?.estimated1RM) {
-        ctx.textAlign = 'right'
-        ctx.textBaseline = 'top'
-        ctx.fillStyle = '#30D158'
-        ctx.font = `700 23px ${FONT_ROUNDED}`
-        ctx.fillText(`Est. 1RM ${insight.estimated1RM} lbs`, rightEdge, pillCursorY + 4)
-      } else if (insight?.sessionVolume) {
-        ctx.textAlign = 'right'
-        ctx.textBaseline = 'top'
-        ctx.fillStyle = '#EBEBF5'
-        ctx.font = `600 22px ${FONT_ROUNDED}`
-        ctx.fillText(
-          `${insight.sessionVolume.toLocaleString()} lbs vol`,
-          rightEdge,
-          pillCursorY + 4,
-        )
+      const statH = compact ? 20 : 25
+      if (pillCursorY + statH <= maxRightBottom + 2) {
+        if (insight?.estimated1RM) {
+          ctx.textAlign = 'right'
+          ctx.textBaseline = 'top'
+          ctx.fillStyle = '#30D158'
+          ctx.font = `700 ${compact ? 19 : 23}px ${FONT_ROUNDED}`
+          ctx.fillText(`Est. 1RM ${insight.estimated1RM} lbs`, rightEdge, pillCursorY)
+        } else if (insight?.sessionVolume) {
+          ctx.textAlign = 'right'
+          ctx.textBaseline = 'top'
+          ctx.fillStyle = '#EBEBF5'
+          ctx.font = `600 ${compact ? 18 : 22}px ${FONT_ROUNDED}`
+          ctx.fillText(
+            `${insight.sessionVolume.toLocaleString()} lbs vol`,
+            rightEdge,
+            pillCursorY,
+          )
+        }
       }
     })
+
+    if (hiddenExerciseCount > 0) {
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillStyle = '#8E8E93'
+      ctx.font = `600 20px ${FONT_SANS}`
+      ctx.fillText(
+        `+${hiddenExerciseCount} more ${hiddenExerciseCount === 1 ? 'exercise' : 'exercises'} logged`,
+        CARD_W / 2,
+        cardsBottomLimit + 18,
+      )
+    }
   } else {
     // Fallback card for pure bike spin or rest day
     drawRoundedRect(ctx, padX, cardsTopY, CARD_W - padX * 2, 180, 26)
@@ -636,7 +664,7 @@ function triggerPngDownload(blob: Blob, fileName: string) {
   document.body.appendChild(link)
   link.click()
   link.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 export async function shareWorkoutCard(
@@ -654,11 +682,19 @@ export async function shareWorkoutCard(
     typeof nav.canShare === 'function' &&
     nav.canShare({ files: [file] })
   ) {
-    await nav.share({
-      files: [file],
-      title: `${params.session.title} · 10-Min Iron`,
-    })
-    return 'shared'
+    try {
+      await nav.share({
+        files: [file],
+        title: `${params.session.title} · 10-Min Iron`,
+      })
+      return 'shared'
+    } catch (err) {
+      // If user intentionally cancelled native share sheet, don't force a download
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw err
+      }
+      // Otherwise (e.g., NotAllowedError after async toBlob), fall back to PNG download
+    }
   }
 
   triggerPngDownload(blob, fileName)

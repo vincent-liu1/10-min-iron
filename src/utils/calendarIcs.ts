@@ -1,9 +1,20 @@
+import { getExercise } from '../data/exercises'
 import { DEFAULT_SCHEDULE, WEEK_DAY_ORDER } from '../data/schedule'
-import type { DayKind, DayOfWeek } from '../types'
+import type {
+  DayDurationOverride,
+  DayKind,
+  DayOfWeek,
+  ExerciseDefinition,
+} from '../types'
 
 export interface WorkoutCalendarIcsParams {
   dayKinds: Record<DayOfWeek, DayKind>
   customDayTitles?: Partial<Record<DayOfWeek, string>>
+  customDayDurations?: Partial<Record<DayOfWeek, DayDurationOverride>>
+  customDayExercises?: Partial<
+    Record<DayOfWeek, { exerciseAId: string; exerciseBId: string }>
+  >
+  customExercises?: readonly ExerciseDefinition[]
   hour: number
   minute: number
   durationMinutes?: number
@@ -88,13 +99,12 @@ export function getCoreScheduleDays(dayKinds: Record<DayOfWeek, DayKind>): DayOf
   return WEEK_DAY_ORDER.filter((dow) => dayKinds[dow] === 'core')
 }
 
-function findNextMatchingStart(
-  coreDays: readonly DayOfWeek[],
+function findNextOccurrenceOfDay(
+  dow: DayOfWeek,
   hour: number,
   minute: number,
   now: Date,
 ): Date {
-  const daySet = new Set<DayOfWeek>(coreDays)
   for (let offset = 0; offset <= 7; offset++) {
     const candidate = new Date(
       now.getFullYear(),
@@ -105,7 +115,7 @@ function findNextMatchingStart(
       0,
       0,
     )
-    if (!daySet.has(candidate.getDay() as DayOfWeek)) continue
+    if (candidate.getDay() !== dow) continue
     if (offset === 0 && candidate.getTime() <= now.getTime()) continue
     return candidate
   }
@@ -113,8 +123,8 @@ function findNextMatchingStart(
 }
 
 /**
- * Pure zero-dependency RFC-5545 `.ics` calendar generator for recurring 10-Min Iron Core sessions.
- * Uses floating local time so reminders fire at the exact chosen local wall-clock time on iOS & macOS.
+ * Pure zero-dependency RFC-5545 `.ics` calendar generator emitting per-day recurring VEVENTs
+ * with each Core day's actual workout title, paired exercises, and duration.
  */
 export function generateWorkoutCalendarIcs(params: WorkoutCalendarIcsParams): string {
   const configuredCoreDays = getCoreScheduleDays(params.dayKinds)
@@ -125,69 +135,125 @@ export function generateWorkoutCalendarIcs(params: WorkoutCalendarIcsParams): st
 
   const hour = Math.max(0, Math.min(23, Math.floor(params.hour)))
   const minute = Math.max(0, Math.min(59, Math.floor(params.minute)))
-  const durationMinutes = Math.max(1, Math.min(180, Math.round(params.durationMinutes ?? 10)))
+  const fallbackDuration = Math.max(
+    1,
+    Math.min(180, Math.round(params.durationMinutes ?? 10)),
+  )
 
   const now = new Date()
-  const startDate = findNextMatchingStart(coreDays, hour, minute, now)
-  const endDate = new Date(startDate.getTime() + durationMinutes * 60_000)
+  const dtStamp = formatUtcDateTime(now)
+  // Unix-minute sequence ensures Calendar accepts updated times/schedules cleanly
+  const sequence = Math.floor(now.getTime() / 60_000)
 
-  const byDay = coreDays.map((dow) => ICS_BYDAY_CODES[dow]).join(',')
-
-  const coreDayLines = coreDays.map((dow) => {
-    const slot = DEFAULT_SCHEDULE[dow]
-    const title = params.customDayTitles?.[dow]?.trim() || slot.title
-    return `• ${slot.label}: ${title}`
-  })
-
-  const descriptionText = [
-    `10-Min Iron Core Strength Session (${durationMinutes} min)`,
-    '',
-    'Your Core Schedule:',
-    ...coreDayLines,
-    '',
-    'Pre-dial your Bowflex 552 / 2080 / 840 weights before hitting Start — zero mid-workout re-dialing!',
-  ].join('\n')
-
-  const lines = [
+  const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//10-Min Iron//WFH Core Schedule//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'X-WR-CALNAME:10-Min Iron',
-    'BEGIN:VEVENT',
-    'UID:10-min-iron-core-schedule@10miniron.app',
-    `DTSTAMP:${formatUtcDateTime(now)}`,
-    `DTSTART:${formatLocalDateTime(startDate)}`,
-    `DTEND:${formatLocalDateTime(endDate)}`,
-    `RRULE:FREQ=WEEKLY;BYDAY=${byDay}`,
-    `SUMMARY:${escapeIcsText('10-Min Iron — Core Workout')}`,
-    `DESCRIPTION:${escapeIcsText(descriptionText)}`,
-    'CATEGORIES:FITNESS,WORKOUT',
-    'STATUS:CONFIRMED',
-    'TRANSP:OPAQUE',
-    'BEGIN:VALARM',
-    'TRIGGER:-PT5M',
-    'ACTION:DISPLAY',
-    `DESCRIPTION:${escapeIcsText('10-Min Iron in 5 min — pre-dial your Bowflex weights!')}`,
-    'END:VALARM',
-    'END:VEVENT',
-    'END:VCALENDAR',
   ]
 
+  for (const dow of coreDays) {
+    const slot = DEFAULT_SCHEDULE[dow]
+    const title = params.customDayTitles?.[dow]?.trim() || slot.title
+    const dayDuration = params.customDayDurations?.[dow]?.durationMinutes ?? fallbackDuration
+    const startDate = findNextOccurrenceOfDay(dow, hour, minute, now)
+    const endDate = new Date(startDate.getTime() + dayDuration * 60_000)
+
+    const pair = params.customDayExercises?.[dow] ?? {
+      exerciseAId: slot.exerciseAId,
+      exerciseBId: slot.exerciseBId,
+    }
+
+    const pairingLine = slot.isBikeDay
+      ? 'Stationary Bike HIIT / Steady Spin + 2-Min Abs Finisher'
+      : `${getExercise(pair.exerciseAId, params.customExercises).name} + ${getExercise(pair.exerciseBId, params.customExercises).name}`
+
+    const descriptionText = [
+      `10-Min Iron · ${slot.label} (${dayDuration} min)`,
+      `Focus: ${title}`,
+      `Workout: ${pairingLine}`,
+      '',
+      'Pre-dial your Bowflex 552 / 2080 / 840 weights before hitting Start — zero mid-workout re-dialing!',
+    ].join('\n')
+
+    const dayCode = ICS_BYDAY_CODES[dow]
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:10-min-iron-core-${dayCode.toLowerCase()}-${pad2(hour)}${pad2(minute)}-${dayDuration}m@10miniron.app`,
+      `SEQUENCE:${sequence}`,
+      `DTSTAMP:${dtStamp}`,
+      `DTSTART:${formatLocalDateTime(startDate)}`,
+      `DTEND:${formatLocalDateTime(endDate)}`,
+      `RRULE:FREQ=WEEKLY;BYDAY=${dayCode}`,
+      `SUMMARY:${escapeIcsText(`10-Min Iron — ${title}`)}`,
+      `DESCRIPTION:${escapeIcsText(descriptionText)}`,
+      'CATEGORIES:FITNESS,WORKOUT',
+      'STATUS:CONFIRMED',
+      'TRANSP:OPAQUE',
+      'BEGIN:VALARM',
+      'TRIGGER:-PT5M',
+      'ACTION:DISPLAY',
+      `DESCRIPTION:${escapeIcsText(`${title} in 5 min — pre-dial your Bowflex weights!`)}`,
+      'END:VALARM',
+      'END:VEVENT',
+    )
+  }
+
+  lines.push('END:VCALENDAR')
   return `${lines.map(foldIcsLine).join('\r\n')}\r\n`
 }
 
-/** Triggers a native `.ics` download that iOS Safari & macOS open directly into Apple Calendar */
-export function downloadWorkoutCalendarIcs(params: WorkoutCalendarIcsParams): void {
+/**
+ * Triggers a native `.ics` share or download that iOS Safari, standalone PWAs, and macOS
+ * open directly into Apple Calendar.
+ */
+export async function downloadWorkoutCalendarIcs(
+  params: WorkoutCalendarIcsParams,
+): Promise<'shared' | 'downloaded'> {
   const icsContent = generateWorkoutCalendarIcs(params)
   const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' })
+  const fileName = '10-min-iron-core-schedule.ics'
+
+  // On iOS standalone PWA, Web Share API with .ics file avoids silent <a download> blocks
+  const isStandalone =
+    typeof window !== 'undefined' &&
+    (window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as Navigator & { standalone?: boolean }).standalone === true)
+
+  if (
+    isStandalone &&
+    typeof navigator !== 'undefined' &&
+    typeof navigator.share === 'function' &&
+    typeof navigator.canShare === 'function'
+  ) {
+    try {
+      const file = new File([blob], fileName, { type: 'text/calendar' })
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: '10-Min Iron Core Schedule',
+        })
+        return 'shared'
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return 'shared'
+      }
+      // Fall through to standard anchor download
+    }
+  }
+
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = '10-min-iron-core-schedule.ics'
+  link.download = fileName
+  link.rel = 'noopener'
   document.body.appendChild(link)
   link.click()
   link.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  // Delay revocation generously for iOS Safari's download confirmation sheet
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  return 'downloaded'
 }

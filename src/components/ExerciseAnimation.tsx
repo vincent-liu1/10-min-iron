@@ -119,6 +119,22 @@ const NEW_EXERCISE_SVG_FALLBACKS: Record<string, string> = {
   'mountain-climbers': 'forearm-plank',
 }
 
+const NEW_EXERCISE_TEMPO_LABELS: Record<string, string> = {
+  'barbell-hip-thrust': '1s Peak Squeeze',
+  'db-reverse-lunges': 'Step Back · L + R',
+  'db-calf-raises': 'Full Stretch · 1s Top',
+  'kb-sumo-squat': 'Wide Stance · Deep',
+  'incline-db-chest-flyes': '30° Wide Arc',
+  'db-pullover': 'Slow Lat Arc',
+  'incline-db-bicep-curls': '45° Full Stretch',
+  'db-arnold-press': 'Rotate & Lockout',
+  'barbell-shrugs': '1s Top Pause',
+  'hanging-leg-raises': 'Straight Legs · No Swing',
+  'kb-russian-twists': '45° Rib Rotation',
+  'side-plank': 'Stack Hips · L + R',
+  'mountain-climbers': 'High Plank · Brisk',
+}
+
 function buildExerciseAnimationSpec(exercise: ExerciseDefinition): AnimationSpec {
   const rawId = exercise.isCustom
     ? (exercise.animationPresetId ??
@@ -1087,11 +1103,17 @@ export function ExerciseAnimation({
 
   const { spec, frames } = useMemo(() => {
     const built = buildExerciseAnimationSpec(exercise)
+    const rawId = exercise.isCustom
+      ? (exercise.animationPresetId ??
+        getDefaultAnimationPresetId(exercise.category, exercise.equipment))
+      : exercise.id
+    const customTempo = NEW_EXERCISE_TEMPO_LABELS[rawId]
+    const resolvedSpec = customTempo ? { ...built, tempoLabel: customTempo } : built
     const sampled: LimbPose[] = []
     for (let i = 0; i <= SAMPLES; i += 1) {
-      sampled.push(built.poseAt(i / SAMPLES))
+      sampled.push(resolvedSpec.poseAt(i / SAMPLES))
     }
-    return { spec: built, frames: sampled }
+    return { spec: resolvedSpec, frames: sampled }
   }, [exercise])
 
   useEffect(() => {
@@ -1149,11 +1171,14 @@ export function ExerciseAnimation({
           {expandable && (
             <button
               type="button"
-              onClick={() => setLightboxRate(0.5)}
+              onClick={(e) => {
+                e.stopPropagation()
+                setLightboxRate(0.5)
+              }}
               aria-label={`Inspect ${exercise.name} in 0.5x slow motion`}
-              className="absolute right-2.5 bottom-2 z-20 inline-flex items-center gap-1 rounded-full border border-white/[0.12] bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white/90 tabular-nums backdrop-blur-md transition hover:bg-black/75 active:scale-95"
+              className="absolute right-2.5 bottom-2 z-20 inline-flex h-8 items-center gap-1 rounded-full border border-white/[0.12] bg-black/60 px-2.5 text-[11px] font-semibold text-white/95 tabular-nums backdrop-blur-md transition hover:bg-black/75 active:scale-95"
             >
-              <Maximize2 className="h-2.5 w-2.5 text-[#FF9F0A]" />
+              <Maximize2 className="h-3 w-3 text-[#FF9F0A]" />
               <span>0.5×</span>
             </button>
           )}
@@ -1178,16 +1203,41 @@ export function ExerciseAnimation({
   const isFront = spec.view === 'front'
 
   return (
-    <div
-      className={`relative overflow-hidden bg-[#141416] ${
-        liveCoach
-          ? 'aspect-video rounded-[16px] border border-white/[0.08]'
-          : `rounded-[14px] border border-white/[0.06] ${compact ? 'h-[76px]' : 'h-[92px]'}`
-      }`}
-    >
-      <span className="pointer-events-none absolute top-2 right-2.5 rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium text-[#8E8E93]">
-        {spec.tempoLabel}
-      </span>
+    <>
+      <div
+        className={`relative overflow-hidden bg-[#141416] ${
+          liveCoach
+            ? 'aspect-video rounded-[16px] border border-white/[0.08]'
+            : `rounded-[14px] border border-white/[0.06] ${compact ? 'h-[76px]' : 'h-[92px]'}`
+        }`}
+      >
+        {expandable && (
+          <button
+            type="button"
+            onClick={() => setLightboxRate(1)}
+            aria-label={`Open ${exercise.name} full-screen form guide`}
+            className="absolute inset-0 z-10 cursor-pointer bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF9F0A]"
+          />
+        )}
+
+        <span className="pointer-events-none absolute top-2 right-2.5 z-10 rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium text-[#8E8E93]">
+          {spec.tempoLabel}
+        </span>
+
+        {expandable && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              setLightboxRate(1)
+            }}
+            aria-label={`Inspect ${exercise.name} cues and notes`}
+            className="absolute right-2.5 bottom-2 z-20 inline-flex h-8 items-center gap-1 rounded-full border border-white/[0.12] bg-black/55 px-2.5 text-[10px] font-semibold text-white/90 backdrop-blur-md transition hover:bg-black/75 active:scale-95"
+          >
+            <Maximize2 className="h-3 w-3 text-[#FF9F0A]" />
+            <span>Cues</span>
+          </button>
+        )}
 
       <svg
         viewBox="0 0 200 96"
@@ -1486,6 +1536,16 @@ export function ExerciseAnimation({
           </>
         )}
       </svg>
-    </div>
+      </div>
+
+      {expandable && lightboxRate !== null && (
+        <FormLightboxModal
+          exercise={exercise}
+          tempoLabel={spec.tempoLabel}
+          initialRate={lightboxRate}
+          onClose={() => setLightboxRate(null)}
+        />
+      )}
+    </>
   )
 }

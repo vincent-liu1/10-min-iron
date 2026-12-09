@@ -8,6 +8,7 @@ import {
   hasDemoVideo,
 } from '../data/demoVideos'
 import { getDefaultAnimationPresetId } from '../data/exercises'
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
 import type { ExerciseDefinition } from '../types'
 import { ExerciseAnimation } from './ExerciseAnimation'
 
@@ -62,6 +63,20 @@ const TEMPO_BY_PRESET: Record<string, string> = {
   'forearm-plank': 'Brace Core · Hold',
   'dead-bugs': 'Alternating · Low Back Flat',
   'hollow-body-hold': 'Press Low Back · Hold',
+  // Studio Expansion Pack (13 exercises)
+  'barbell-hip-thrust': '1s Peak Squeeze',
+  'db-reverse-lunges': 'Step Back · L + R',
+  'db-calf-raises': 'Full Stretch · 1s Top',
+  'kb-sumo-squat': 'Wide Stance · Deep',
+  'incline-db-chest-flyes': '30° Wide Arc',
+  'db-pullover': 'Slow Lat Arc',
+  'incline-db-bicep-curls': '45° Full Stretch',
+  'db-arnold-press': 'Rotate & Lockout',
+  'barbell-shrugs': '1s Top Pause',
+  'hanging-leg-raises': 'Straight Legs · No Swing',
+  'kb-russian-twists': '45° Rib Rotation',
+  'side-plank': 'Stack Hips · L + R',
+  'mountain-climbers': 'High Plank · Brisk',
 }
 
 function getFallbackTempoLabel(exercise: ExerciseDefinition): string {
@@ -85,6 +100,8 @@ export function FormLightboxModal({
   initialRate = 1,
   onClose,
 }: FormLightboxModalProps) {
+  useBodyScrollLock(true)
+
   const [playbackRate, setPlaybackRate] = useState<PlaybackSpeed>(initialRate)
   const [isPlaying, setIsPlaying] = useState<boolean>(true)
   const [failedVideoId, setFailedVideoId] = useState<string | null>(null)

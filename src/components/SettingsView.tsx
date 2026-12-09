@@ -12,8 +12,9 @@ import {
   Trash2,
   Upload,
   Volume2,
+  X,
 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { EQUIPMENT_SHORT_LABELS } from '../data/bowflex'
 import { getTrainerThemePreviewUrl, TRAINER_THEMES } from '../data/demoVideos'
 import { CATEGORY_LABELS } from '../data/exercises'
@@ -56,10 +57,17 @@ interface SettingsViewProps {
   onSetRestTimerSeconds: (seconds: number) => void
   onSetAutoRestOnLog: (enabled: boolean) => void
   onSetTrainerTheme: (theme: TrainerTheme) => void
+  onSetReminderTime?: (time: string) => void
   onSaveCustomExercise: (exercise: ExerciseDefinition) => void
   onDeleteCustomExercise: (exerciseId: string) => void
   onImportState: (next: AppDataState) => void
   onResetAllData: () => void
+}
+
+interface StatusToast {
+  id: number
+  type: 'success' | 'error'
+  text: string
 }
 
 export function SettingsView({
@@ -73,63 +81,120 @@ export function SettingsView({
   onSetRestTimerSeconds,
   onSetAutoRestOnLog,
   onSetTrainerTheme,
+  onSetReminderTime,
   onSaveCustomExercise,
   onDeleteCustomExercise,
   onImportState,
   onResetAllData,
 }: SettingsViewProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null)
-  const [statusMessage, setStatusMessage] = useState<{
-    type: 'success' | 'error'
-    text: string
-  } | null>(null)
+  const skipTitleBlurRef = useRef(false)
+  const [statusMessage, setStatusMessage] = useState<StatusToast | null>(null)
   const [confirmReset, setConfirmReset] = useState(false)
+  const [confirmScheduleReset, setConfirmScheduleReset] = useState(false)
   const [creatingCustom, setCreatingCustom] = useState(false)
   const [editingCustom, setEditingCustom] = useState<ExerciseDefinition | null>(null)
   const [editingDayTitle, setEditingDayTitle] = useState<DayOfWeek | null>(null)
   const [dayTitleDraft, setDayTitleDraft] = useState<string>('')
-  const [reminderTime, setReminderTime] = useState<string>('12:15')
+  const [localReminderTime, setLocalReminderTime] = useState<string>(
+    () => state.settings.reminderTime ?? '12:15',
+  )
   const [calendarSavedNote, setCalendarSavedNote] = useState<string | null>(null)
+  const [failedThemeImages, setFailedThemeImages] = useState<
+    Partial<Record<TrainerTheme, boolean>>
+  >({})
+
+  const reminderTime = onSetReminderTime
+    ? (state.settings.reminderTime ?? localReminderTime)
+    : localReminderTime
+
+  const showStatus = (type: 'success' | 'error', text: string) => {
+    setStatusMessage({ id: Date.now(), type, text })
+  }
+
+  // Auto-dismiss floating toast after 3.5s
+  useEffect(() => {
+    if (!statusMessage) return
+    const timer = window.setTimeout(() => {
+      setStatusMessage(null)
+    }, 3500)
+    return () => window.clearTimeout(timer)
+  }, [statusMessage])
 
   const coreDays = getCoreScheduleDays(state.settings.dayKinds)
   const coreCount = coreDays.length
+  const coreDurations = coreDays.map(
+    (dow) => state.settings.customDayDurations[dow]?.durationMinutes ?? 10,
+  )
+  const uniqueCoreDurations = Array.from(new Set(coreDurations))
+  const coreDurationSummary =
+    uniqueCoreDurations.length === 1
+      ? `${uniqueCoreDurations[0]} min`
+      : 'Custom durations'
   const coreDaysSummary =
     coreDays.length > 0
-      ? `${coreDays.map((dow) => DEFAULT_SCHEDULE[dow].shortLabel).join(', ')} · 10 min`
+      ? `${coreDays.map((dow) => DEFAULT_SCHEDULE[dow].shortLabel).join(', ')} · ${coreDurationSummary}`
       : 'No Core days selected'
 
   const activeTrainerTheme =
     TRAINER_THEMES.find((theme) => theme.id === state.settings.trainerTheme) ??
     TRAINER_THEMES[0]
 
-  const handleDownloadCalendar = () => {
+  const commitDayTitle = (dow: DayOfWeek) => {
+    onSetDayTitle(dow, dayTitleDraft)
+    setEditingDayTitle(null)
+  }
+
+  const cancelDayTitleEdit = () => {
+    setEditingDayTitle(null)
+  }
+
+  const handleDownloadCalendar = async () => {
     const [rawH, rawM] = reminderTime.split(':')
     const parsedHour = Number.parseInt(rawH ?? '', 10)
     const parsedMinute = Number.parseInt(rawM ?? '', 10)
     const hour = Number.isFinite(parsedHour) ? parsedHour : 12
     const minute = Number.isFinite(parsedMinute) ? parsedMinute : 15
 
-    downloadWorkoutCalendarIcs({
-      dayKinds: state.settings.dayKinds,
-      customDayTitles: state.settings.customDayTitles,
-      hour,
-      minute,
-      durationMinutes: 10,
-    })
+    try {
+      const outcome = await downloadWorkoutCalendarIcs({
+        dayKinds: state.settings.dayKinds,
+        customDayTitles: state.settings.customDayTitles,
+        customDayDurations: state.settings.customDayDurations,
+        customDayExercises: state.settings.customDayExercises,
+        customExercises: state.settings.customExercises,
+        hour,
+        minute,
+        durationMinutes: 10,
+      })
 
-    const period = hour >= 12 ? 'PM' : 'AM'
-    const displayHour = hour % 12 === 0 ? 12 : hour % 12
-    const formattedTime = `${displayHour}:${String(minute).padStart(2, '0')} ${period}`
-    const dayLabels = coreDays
-      .map((dow) => DEFAULT_SCHEDULE[dow].shortLabel)
-      .join(', ')
+      const period = hour >= 12 ? 'PM' : 'AM'
+      const displayHour = hour % 12 === 0 ? 12 : hour % 12
+      const formattedTime = `${displayHour}:${String(minute).padStart(2, '0')} ${period}`
+      const dayLabels = coreDays
+        .map((dow) => DEFAULT_SCHEDULE[dow].shortLabel)
+        .join(', ')
 
-    const msg = `Apple Calendar reminder (.ics) saved for ${dayLabels} at ${formattedTime}.`
-    setCalendarSavedNote(`Saved .ics for ${formattedTime} — open to add to Calendar.`)
-    setStatusMessage({
-      type: 'success',
-      text: msg,
-    })
+      if (outcome === 'shared') {
+        setCalendarSavedNote(
+          `Shared .ics for ${formattedTime} — choose Apple Calendar to add.`,
+        )
+        showStatus(
+          'success',
+          `Calendar share sheet opened for ${dayLabels} at ${formattedTime}.`,
+        )
+      } else {
+        setCalendarSavedNote(
+          `Saved .ics for ${formattedTime} — open to add to Calendar.`,
+        )
+        showStatus(
+          'success',
+          `Apple Calendar reminder (.ics) saved for ${dayLabels} at ${formattedTime}.`,
+        )
+      }
+    } catch {
+      showStatus('error', 'Unable to export Apple Calendar reminder right now.')
+    }
   }
 
   const handleExport = () => {
@@ -142,11 +207,9 @@ export function SettingsView({
     document.body.appendChild(link)
     link.click()
     link.remove()
-    URL.revokeObjectURL(url)
-    setStatusMessage({
-      type: 'success',
-      text: 'Backup JSON saved to Downloads.',
-    })
+    // Delay revocation generously for iOS Safari's download confirmation sheet
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    showStatus('success', 'Backup JSON saved to Downloads.')
   }
 
   const handleExportCsv = () => {
@@ -159,11 +222,12 @@ export function SettingsView({
     document.body.appendChild(link)
     link.click()
     link.remove()
-    URL.revokeObjectURL(url)
-    setStatusMessage({
-      type: 'success',
-      text: `Exported ${state.sessions.length} ${state.sessions.length === 1 ? 'session' : 'sessions'} to CSV.`,
-    })
+    // Delay revocation generously for iOS Safari's download confirmation sheet
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    showStatus(
+      'success',
+      `Exported ${state.sessions.length} ${state.sessions.length === 1 ? 'session' : 'sessions'} to CSV.`,
+    )
   }
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -173,23 +237,24 @@ export function SettingsView({
       const text = await file.text()
       const parsed = parseImportBackupJson(text)
       if (!parsed.ok) {
-        setStatusMessage({ type: 'error', text: parsed.error })
+        showStatus('error', parsed.error)
       } else {
         onImportState(parsed.state)
-        setStatusMessage({
-          type: 'success',
-          text: `Restored ${parsed.state.sessions.length} workout sessions.`,
-        })
+        setLocalReminderTime(parsed.state.settings.reminderTime ?? '12:15')
+        showStatus(
+          'success',
+          `Restored ${parsed.state.sessions.length} workout sessions.`,
+        )
       }
     } catch {
-      setStatusMessage({ type: 'error', text: 'Unable to read selected file.' })
+      showStatus('error', 'Unable to read selected file.')
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = ''
     }
   }
 
   return (
-    <div className="safe-x pb-10 pt-3">
+    <div className="safe-x pb-14 pt-3">
       <div className="duo-book-grid">
         {/* LEFT PANE */}
         <div className="space-y-4">
@@ -211,7 +276,7 @@ export function SettingsView({
               </span>
             </div>
             <p className="mt-1 text-[12px] leading-snug text-[#8E8E93]">
-              Choose your Coach&apos;s studio kit for Ready, Active Recovery, and Victory loops.
+              Applies to Ready, Active Recovery &amp; Victory coach clips. Strength lifts &amp; mobility stay in Signature Wine Burgundy.
             </p>
 
             <div
@@ -221,6 +286,7 @@ export function SettingsView({
             >
               {TRAINER_THEMES.map((opt) => {
                 const isSelected = state.settings.trainerTheme === opt.id
+                const imgFailed = Boolean(failedThemeImages[opt.id])
                 return (
                   <button
                     key={opt.id}
@@ -235,11 +301,38 @@ export function SettingsView({
                     }`}
                   >
                     <div className="relative w-full overflow-hidden rounded-t-xl bg-[#111113]">
-                      <img
-                        src={getTrainerThemePreviewUrl(opt.id)}
-                        alt={opt.name}
-                        className="aspect-[4/5] w-full object-cover object-top transition duration-300 group-hover:scale-[1.03]"
-                      />
+                      {imgFailed ? (
+                        <div
+                          className="flex aspect-[4/5] w-full flex-col items-center justify-center gap-2 px-2 text-center"
+                          style={{
+                            background: `radial-gradient(circle at 50% 35%, ${opt.swatchHex} 0%, #141416 82%)`,
+                          }}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="h-9 w-9 rounded-full shadow-inner ring-2 ring-white/25"
+                            style={{ backgroundColor: opt.swatchHex }}
+                          />
+                          <span
+                            className="text-[10px] font-semibold tracking-wide uppercase"
+                            style={{ color: opt.accentHex }}
+                          >
+                            Studio Kit
+                          </span>
+                        </div>
+                      ) : (
+                        <img
+                          src={getTrainerThemePreviewUrl(opt.id)}
+                          alt={opt.name}
+                          onError={() =>
+                            setFailedThemeImages((prev) => ({
+                              ...prev,
+                              [opt.id]: true,
+                            }))
+                          }
+                          className="aspect-[4/5] w-full object-cover object-top transition duration-300 group-hover:scale-[1.03]"
+                        />
+                      )}
                       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
                       {isSelected && (
                         <span
@@ -272,7 +365,7 @@ export function SettingsView({
             </div>
           </section>
 
-          <OfflineVideoCacheCard />
+          <OfflineVideoCacheCard state={state} />
 
           {/* Audio & Timers */}
           <section className="ios-card overflow-hidden">
@@ -441,18 +534,6 @@ export function SettingsView({
               All logs stay local on this device. Export CSV for Sheets/Excel or JSON for full restore.
             </p>
 
-            {statusMessage && (
-              <div
-                className={`mt-3 rounded-[12px] px-3 py-2 text-[12px] font-medium ${
-                  statusMessage.type === 'success'
-                    ? 'bg-[#30D158]/15 text-[#30D158]'
-                    : 'bg-[#FF453A]/15 text-[#FF453A]'
-                }`}
-              >
-                {statusMessage.text}
-              </div>
-            )}
-
             <button
               type="button"
               onClick={handleExportCsv}
@@ -512,11 +593,10 @@ export function SettingsView({
                       type="button"
                       onClick={() => {
                         onResetAllData()
+                        setLocalReminderTime('12:15')
+                        setCalendarSavedNote(null)
                         setConfirmReset(false)
-                        setStatusMessage({
-                          type: 'success',
-                          text: 'All local data has been reset.',
-                        })
+                        showStatus('success', 'All local data has been reset.')
                       }}
                       className="h-10 rounded-[10px] bg-[#FF453A] text-[13px] font-semibold text-white"
                     >
@@ -540,35 +620,59 @@ export function SettingsView({
         <div className="space-y-4">
           {/* Core vs Optional Schedule */}
           <section className="ios-card overflow-hidden">
-            <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
-              <div>
+            <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3">
+              <div className="min-w-0">
                 <h2 className="font-display text-[15px] font-semibold text-white">
                   Weekly Schedule
                 </h2>
                 <p className="text-[12px] text-[#8E8E93]">
-                  {coreCount} Core days required to win the week
+                  {coreCount} Core {coreCount === 1 ? 'day' : 'days'} required to win the week
+                  {coreCount <= 1 ? ' · At least 1 Core day required' : ''}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  onResetScheduleDefaults()
-                  setStatusMessage({
-                    type: 'success',
-                    text: 'Schedule reset to default (Fri–Mon Core, Tue–Thu Optional).',
-                  })
-                }}
-                className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#0A84FF] active:opacity-60"
-              >
-                <RotateCcw className="h-3.5 w-3.5" /> Reset
-              </button>
+              {confirmScheduleReset ? (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onResetScheduleDefaults()
+                      setConfirmScheduleReset(false)
+                      setEditingDayTitle(null)
+                      showStatus(
+                        'success',
+                        'Reset schedule, swapped lifts, durations & titles to defaults.',
+                      )
+                    }}
+                    className="h-8 rounded-full bg-[#FF453A] px-3 text-[11px] font-semibold text-white active:opacity-80"
+                  >
+                    Reset All?
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmScheduleReset(false)}
+                    className="h-8 rounded-full bg-[#2C2C2E] px-2.5 text-[11px] font-medium text-[#EBEBF5]/80 active:bg-[#3A3A3C]"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmScheduleReset(true)}
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-semibold text-[#0A84FF] active:bg-white/[0.06] active:opacity-75"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> Reset
+                </button>
+              )}
             </div>
 
             <div className="divide-y divide-white/[0.08] px-4">
               {WEEK_DAY_ORDER.map((dow) => {
                 const base = DEFAULT_SCHEDULE[dow]
                 const kind = state.settings.dayKinds[dow] ?? base.kind
-                const activeTitle = state.settings.customDayTitles[dow]?.trim() || base.title
+                const isLastCoreDay = kind === 'core' && coreCount <= 1
+                const activeTitle =
+                  state.settings.customDayTitles[dow]?.trim() || base.title
                 const isEditingTitle = editingDayTitle === dow
                 return (
                   <div
@@ -587,37 +691,76 @@ export function SettingsView({
                             onChange={(e) => setDayTitleDraft(e.target.value)}
                             maxLength={32}
                             autoFocus
+                            aria-label={`Edit ${base.label} workout title`}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') {
-                                onSetDayTitle(dow, dayTitleDraft)
-                                setEditingDayTitle(null)
+                                e.preventDefault()
+                                skipTitleBlurRef.current = true
+                                commitDayTitle(dow)
+                              } else if (e.key === 'Escape') {
+                                e.preventDefault()
+                                skipTitleBlurRef.current = true
+                                cancelDayTitleEdit()
                               }
                             }}
-                            className="w-full max-w-[160px] rounded-[8px] bg-[#2C2C2E] px-2 py-1 text-[12px] text-white outline-none ring-1 ring-[#FF9F0A]"
+                            onBlur={() => {
+                              if (skipTitleBlurRef.current) {
+                                skipTitleBlurRef.current = false
+                                return
+                              }
+                              commitDayTitle(dow)
+                            }}
+                            className="h-8 w-full max-w-[168px] rounded-[8px] bg-[#2C2C2E] px-2.5 text-[12px] text-white outline-none ring-1 ring-[#FF9F0A]"
                           />
                           <button
                             type="button"
+                            onPointerDown={() => {
+                              skipTitleBlurRef.current = true
+                            }}
+                            onMouseDown={(e) => {
+                              e.preventDefault()
+                              skipTitleBlurRef.current = true
+                            }}
                             onClick={() => {
-                              onSetDayTitle(dow, dayTitleDraft)
-                              setEditingDayTitle(null)
+                              skipTitleBlurRef.current = false
+                              commitDayTitle(dow)
                             }}
                             aria-label="Save day title"
-                            className="flex h-6 w-6 items-center justify-center rounded-full bg-[#30D158] text-black"
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#30D158] text-black active:opacity-80"
                           >
-                            <Check className="h-3.5 w-3.5 stroke-[3]" />
+                            <Check className="h-4 w-4 stroke-[2.8]" />
+                          </button>
+                          <button
+                            type="button"
+                            onPointerDown={() => {
+                              skipTitleBlurRef.current = true
+                            }}
+                            onMouseDown={(e) => {
+                              e.preventDefault()
+                              skipTitleBlurRef.current = true
+                            }}
+                            onClick={() => {
+                              skipTitleBlurRef.current = false
+                              cancelDayTitleEdit()
+                            }}
+                            aria-label="Cancel editing day title"
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#2C2C2E] text-[#8E8E93] active:bg-[#3A3A3C] active:text-white"
+                          >
+                            <X className="h-4 w-4" />
                           </button>
                         </div>
                       ) : (
                         <button
                           type="button"
                           onClick={() => {
+                            skipTitleBlurRef.current = false
                             setEditingDayTitle(dow)
                             setDayTitleDraft(activeTitle)
                           }}
-                          className="inline-flex items-center gap-1 text-[11px] text-[#8E8E93] active:text-white"
+                          className="-ml-1 inline-flex max-w-full items-center gap-1.5 rounded-[8px] px-1 py-1.5 text-left text-[12px] text-[#8E8E93] transition active:bg-white/[0.06] active:text-white"
                         >
                           <span className="truncate">{activeTitle}</span>
-                          <Pencil className="h-2.5 w-2.5 shrink-0 opacity-70" />
+                          <Pencil className="h-3 w-3 shrink-0 opacity-70" />
                         </button>
                       )}
                     </div>
@@ -635,8 +778,19 @@ export function SettingsView({
                       </button>
                       <button
                         type="button"
+                        disabled={isLastCoreDay}
+                        title={
+                          isLastCoreDay
+                            ? 'At least 1 Core day required'
+                            : undefined
+                        }
+                        aria-label={
+                          isLastCoreDay
+                            ? `Optional for ${base.label} disabled: at least 1 Core day required`
+                            : `Set ${base.label} to Optional`
+                        }
                         onClick={() => onSetDayKind(dow, 'optional')}
-                        className={`min-h-8 rounded-[8px] px-3 text-[12px] font-semibold transition ${
+                        className={`min-h-8 rounded-[8px] px-3 text-[12px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-35 ${
                           kind === 'optional'
                             ? 'bg-[#48484A] text-white'
                             : 'text-[#8E8E93]'
@@ -665,7 +819,9 @@ export function SettingsView({
                   {coreDaysSummary}
                 </p>
                 <p className="mt-1 text-[12px] leading-snug text-[#8E8E93]">
-                  Blocks a recurring 10-minute focus slot on your Core days with a 5-min Bowflex pre-dial alert.
+                  {uniqueCoreDurations.length === 1
+                    ? `Blocks a recurring ${uniqueCoreDurations[0]}-minute focus slot on your Core days with a 5-min Bowflex pre-dial alert.`
+                    : 'Blocks recurring focus slots using each Core day’s custom duration with a 5-min Bowflex pre-dial alert.'}
                 </p>
               </div>
             </div>
@@ -682,7 +838,9 @@ export function SettingsView({
                 type="time"
                 value={reminderTime}
                 onChange={(e) => {
-                  setReminderTime(e.target.value || '12:15')
+                  const nextTime = e.target.value || '12:15'
+                  setLocalReminderTime(nextTime)
+                  onSetReminderTime?.(nextTime)
                   setCalendarSavedNote(null)
                 }}
                 className="rounded-[9px] bg-[#1C1C1E] px-2.5 py-1.5 text-[14px] font-semibold text-white tabular-nums outline-none ring-1 ring-white/[0.1] focus:ring-[#0A84FF]"
@@ -692,7 +850,7 @@ export function SettingsView({
             <button
               type="button"
               disabled={coreCount === 0}
-              onClick={handleDownloadCalendar}
+              onClick={() => void handleDownloadCalendar()}
               className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-[12px] bg-[#0A84FF] px-4 text-[13px] font-semibold text-white transition active:opacity-75 disabled:opacity-35"
             >
               <Calendar className="h-4 w-4" />
@@ -733,35 +891,82 @@ export function SettingsView({
               </p>
             ) : (
               <div className="divide-y divide-white/[0.08] px-4">
-                {state.settings.customExercises.map((ex) => (
-                  <div
-                    key={ex.id}
-                    className="flex items-center justify-between gap-2 py-2.5"
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate text-[14px] font-medium text-white">
-                        {ex.name}
-                      </div>
-                      <div className="text-[11px] text-[#8E8E93]">
-                        {CATEGORY_LABELS[ex.category]} · {EQUIPMENT_SHORT_LABELS[ex.equipment]} · Target {ex.levelUpRepTarget ?? ex.defaultRepsPerSet}
-                        {ex.trackingUnit === 'seconds' ? 's' : 'r'}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setEditingCustom(ex)}
-                      className="flex h-8 items-center gap-1 rounded-full bg-[#2C2C2E] px-2.5 text-[11px] font-semibold text-white active:bg-[#3A3A3C]"
+                {state.settings.customExercises.map((ex) => {
+                  const repOverride = state.settings.exerciseRepTargets[ex.id]
+                  const effectiveTarget =
+                    repOverride?.defaultRepsPerSet ??
+                    ex.levelUpRepTarget ??
+                    ex.defaultRepsPerSet
+                  const targetUnit =
+                    ex.trackingUnit === 'seconds'
+                      ? 's'
+                      : ex.perLegSet
+                        ? 'r/leg'
+                        : 'r'
+                  const resolvedForModal: ExerciseDefinition = repOverride
+                    ? {
+                        ...ex,
+                        defaultRepsPerSet: repOverride.defaultRepsPerSet,
+                        levelUpRepTarget:
+                          repOverride.levelUpRepTarget ?? ex.levelUpRepTarget,
+                      }
+                    : ex
+
+                  return (
+                    <div
+                      key={ex.id}
+                      className="flex items-center justify-between gap-2 py-2.5"
                     >
-                      <Pencil className="h-3 w-3 text-[#8E8E93]" />
-                      <span>Edit</span>
-                    </button>
-                  </div>
-                ))}
+                      <div className="min-w-0">
+                        <div className="truncate text-[14px] font-medium text-white">
+                          {ex.name}
+                        </div>
+                        <div className="text-[11px] text-[#8E8E93]">
+                          {CATEGORY_LABELS[ex.category]} ·{' '}
+                          {EQUIPMENT_SHORT_LABELS[ex.equipment]} · Target{' '}
+                          {effectiveTarget}
+                          {targetUnit}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setEditingCustom(resolvedForModal)}
+                        className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-[#2C2C2E] px-2.5 text-[11px] font-semibold text-white active:bg-[#3A3A3C]"
+                      >
+                        <Pencil className="h-3 w-3 text-[#8E8E93]" />
+                        <span>Edit</span>
+                      </button>
+                    </div>
+                  )
+                })}
               </div>
             )}
           </section>
         </div>
       </div>
+
+      {/* Floating Fixed Bottom Status Toast (Always Visible from Left & Right Panes) */}
+      {statusMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-[440px] -translate-x-1/2 items-center justify-between gap-2.5 rounded-full border px-4 py-2.5 text-[12.5px] font-medium shadow-2xl backdrop-blur-xl ${
+            statusMessage.type === 'success'
+              ? 'border-[#30D158]/35 bg-[#16221A]/95 text-[#30D158]'
+              : 'border-[#FF453A]/35 bg-[#261616]/95 text-[#FF453A]'
+          }`}
+        >
+          <span className="min-w-0 leading-snug">{statusMessage.text}</span>
+          <button
+            type="button"
+            onClick={() => setStatusMessage(null)}
+            aria-label="Dismiss notification"
+            className="-mr-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-current opacity-75 transition hover:opacity-100 active:bg-white/10"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {(creatingCustom || editingCustom) && (
         <CustomExerciseModal
@@ -770,18 +975,12 @@ export function SettingsView({
             onSaveCustomExercise(saved)
             setCreatingCustom(false)
             setEditingCustom(null)
-            setStatusMessage({
-              type: 'success',
-              text: `Saved custom exercise "${saved.name}".`,
-            })
+            showStatus('success', `Saved custom exercise "${saved.name}".`)
           }}
           onDelete={(id) => {
             onDeleteCustomExercise(id)
             setEditingCustom(null)
-            setStatusMessage({
-              type: 'success',
-              text: 'Custom exercise deleted.',
-            })
+            showStatus('success', 'Custom exercise deleted.')
           }}
           onClose={() => {
             setCreatingCustom(false)
